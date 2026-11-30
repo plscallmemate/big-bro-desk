@@ -539,7 +539,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       var l = pnum(r[2]), dl = parseInt(String(r[3] == null ? "" : r[3]).replace(/[\s\u00a0]/g, "").replace("\u2212", "-"), 10), k = pnum(r[4]);
       if (l == null) return;
       var rt = String(r[5] == null ? "" : r[5]).trim();
-      (out[nm] = out[nm] || []).push({ d: d, l: l, dl: isNaN(dl) ? null : dl, k: k, rel: rt ? { t: rt, k: pnum(r[6]), d: String(r[7] == null ? "" : r[7]).trim() } : null });
+      var ut = String(r[8] == null ? "" : r[8]).trim();
+      (out[nm] = out[nm] || []).push({ d: d, l: l, dl: isNaN(dl) ? null : dl, k: k, rel: rt ? { t: rt, k: pnum(r[6]), d: String(r[7] == null ? "" : r[7]).trim() } : null, up: ut ? { t: ut, d: String(r[9] == null ? "" : r[9]).trim() } : null });
     });
     Object.keys(out).forEach(function (nm) {
       out[nm].sort(function (a, b) { return a.d - b.d; });
@@ -781,7 +782,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       meReady.catch(function () {});
       var pS = readRange(TAB_S + "!A1:T700").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
       var pL = readRange("Списки!B2:B60").then(function (v) { return v; }, function () { return null; });
-      var pM = readRange("Metrics!A1:H30000").then(function (v) { return v; }, function () { return null; });
+      var pM = readRange("Metrics!A1:J30000").then(function (v) { return v; }, function () { return null; });
       var pT = readRange(TAB_T + "!A1:I1000").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
       return readRange(TAB_A + "!A1:AB300").then(function (valsA) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
@@ -1152,6 +1153,15 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
         var r = rels[t], rd = pd(r.d); if (!rd) return;
         var n = dd(TODAY, rd); if (n < 0 || n > NEWS_REL_DAYS) return;
         ev.push({ a: a, d: rd, icon: "🎵", meta: "релиз", cls: "soon", desc: "«" + t + "»" + (r.k != null ? " · " + kfmt(r.k) + " лайков" : "") });
+      });
+      // пресейв: показываем с дня, когда он появился, пока релиз не вышел
+      var ups = {};
+      pts.forEach(function (p) { if (p.up && p.up.t && !ups[p.up.t]) ups[p.up.t] = { first: p.d, d: p.up.d }; });
+      Object.keys(ups).forEach(function (t) {
+        var u = ups[t], od = pd(u.d);
+        if (od && od < TODAY) return;          // вышел: дальше это обычный 🎵 релиз
+        if (u.first < from) u.first = from;    // висит давно: держим в ленте, но не выше свежих событий
+        ev.push({ a: a, d: u.first, icon: "🔜", meta: od ? "выход " + fmtShort(od) : "пресейв", cls: "soon", desc: "открыт пресейв «" + t + "»" });
       });
       if (pts.length < 2 || last.d < from) return;
       // рост или просадка за неделю

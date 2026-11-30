@@ -62,6 +62,7 @@ def parse_brief(data):
     cover = (artist.get("cover") or {}).get("uri") or ""
     return {
         "release": pick_release(res),
+        "upcoming": pick_upcoming(res),
         "listeners": stats.get("lastMonthListeners"),
         "delta": stats.get("lastMonthListenersDelta"),
         "likes": artist.get("likesCount"),
@@ -81,6 +82,22 @@ def pick_release(res):
     d = str(a.get("releaseDate") or "")[:10]  # 2026-11-07
     date = ".".join(reversed(d.split("-"))) if len(d) == 10 else str(a.get("year") or "")
     return {"id": a["id"], "title": a.get("title") or "", "date": date, "likes": a.get("likesCount")}
+
+
+def pick_upcoming(res):
+    """Пресейв: релиз, который ещё не вышел (upcomingAlbum). Дата выхода по Москве, дд.мм.гггг."""
+    u = res.get("upcomingAlbum")
+    if not isinstance(u, dict) or not u.get("title"):
+        return None
+    date = ""
+    rd = str(u.get("releaseDate") or "")
+    try:
+        from datetime import datetime, timedelta, timezone
+        dt = datetime.fromisoformat(rd.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=3)))
+        date = dt.strftime("%d.%m.%Y")
+    except ValueError:
+        pass
+    return {"id": u.get("id"), "title": u.get("title") or "", "date": date}
 
 
 def ym_get(url, binary=False):
