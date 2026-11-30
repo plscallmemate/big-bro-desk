@@ -687,9 +687,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   // ---------- sheet access: Apps Script API, signed by Telegram ----------
   var API_URL = "https://script.google.com/macros/s/AKfycbw6Z5kjGvdjVzOSGZf1pI1UT38VtAdplK-_fNl23MZLuby4RSDHKCezOxmnnJ8dj0t_lg/exec";
   var TG = window.Telegram && window.Telegram.WebApp, TG_INIT = (TG && TG.initData) || "";
+  var INVITE = "";   // код приглашения, введённый руками на экране «Нет доступа» (если ссылка с кодом не открылась)
   try { if (TG) { TG.ready(); TG.expand(); if (TG.disableVerticalSwipes) TG.disableVerticalSwipes(); } } catch (e) {}
   var API = { callTool: function (server, tool, input) {
-    return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ initData: TG_INIT, tool: tool, input: input }) })
+    return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(INVITE ? { initData: TG_INIT, tool: tool, input: input, invite: INVITE } : { initData: TG_INIT, tool: tool, input: input }) })
       .then(function (r) { return r.text(); }, function () { throw { code: "network", message: "нет связи" }; })
       .then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { throw { code: "api", message: "сервер ответил не так, как ждали" }; } if (j && j.error) throw { code: j.code || "api", message: j.error, tgId: j.tgId }; return { payload: j.result }; });
   } };
@@ -699,7 +700,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   function fetchMe() {
     return mcpH.callTool(SERVER, "whoami", {}, { cache: false }).then(function (res) {
       var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
-      setMe(p);
+      setMe(p); INVITE = "";
       // боту нужно разрешение писать человеку в личку, иначе уведомления ему не дойдут; спросим один раз
       try {
         var tgw = window.Telegram && window.Telegram.WebApp, flag = "bb_wa_" + (p && p.name || "");
@@ -1230,9 +1231,19 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   // the server does not know this Telegram ID
   function showNoAccess(err) {
     loaded = true; updateBusy(); notice("", "");
-    var id = err && err.tgId ? String(err.tgId) : "";
-    var box = el("div", { "class": "hello" }, el("h2", { text: "Нет доступа" }), el("p", { text: "Тебя пока нет в команде. Попроси ссылку-приглашение у того, кто ведёт таблицу и открой апп по ней. Если ссылки нет, отправь ему свой Telegram ID." }));
-    if (id) box.append(el("div", { "class": "metrics", style: "margin-top:16px" }, el("div", { "class": "big", text: id }), el("div", { "class": "actions" }, copyBtn(id, "Скопировать ID"))));
+    var id = err && err.tgId ? String(err.tgId) : "", tried = !!INVITE;
+    INVITE = "";
+    var box = el("div", { "class": "hello" }, el("h2", { text: "Нет доступа" }), el("p", { text: "Тебя пока нет в команде. Вставь сюда ссылку-приглашение (или код из неё), которую тебе дал тот, кто ведёт таблицу." }));
+    var code = el("input", { "class": "search", type: "text", placeholder: "https://t.me/…?startapp=… или код", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    var hint = el("p", { "class": "hint", text: tried ? "Код не подошёл: он неверный или им уже кто-то вошёл. Попроси новую ссылку." : "" });
+    var go = el("button", { "class": "btn primary", type: "button", text: "Войти", onclick: function () {
+      var m = String(code.value || "").toLowerCase().match(/[0-9a-f]{16}/);
+      if (!m) { hint.textContent = "Не вижу кода. Он из 16 символов, стоит в ссылке после startapp="; return; }
+      INVITE = m[0]; go.disabled = true; go.textContent = "Проверяю…"; load();
+    } });
+    code.addEventListener("keydown", function (e) { if (e.key === "Enter") go.click(); });
+    box.append(el("div", { style: "margin-top:16px" }, code), el("div", { "class": "actions" }, go), hint);
+    if (id) box.append(el("p", { "class": "hint", style: "margin-top:22px", text: "Нет ссылки? Отправь админу свой Telegram ID, он впишет тебя руками:" }), el("div", { "class": "metrics", style: "margin-top:8px" }, el("div", { "class": "big", text: id }), el("div", { "class": "actions" }, copyBtn(id, "Скопировать ID"))));
     view.replaceChildren(box);
   }
 
