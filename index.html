@@ -503,6 +503,37 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   // чаты в Telegram (tg_watch.py на маке): по артисту последний контакт во всех его чатах и с какого момента он ждёт ответа.
   // Пороги те же, что в big-bro-collector.gs (CHAT_*), сервер присылает свои, если их поменяли там.
   var CHATS = {}, CHAT_AT = null, CHAT_SILENT_DAYS = 5, CHAT_WAIT_H = 2;
+  // личные заметки по артистам: лежат в листе «Заметки», сервер отдаёт только мои (notes_get / note_set)
+  var NOTES = {}, NOTES_OK = null;   // null = ещё не знаем, false = старая версия скрипта
+  function loadNotes() {
+    if (!live) { NOTES_OK = true; return Promise.resolve(); }
+    return call("notes_get", {}).then(function (res) {
+      var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
+      var m = {}; Object.keys(p && p.notes || {}).forEach(function (k) { m[key(k)] = p.notes[k]; });
+      NOTES = m; NOTES_OK = true;
+      if (/^artist-/.test(location.hash.slice(1))) route();
+    }, function () { NOTES_OK = false; });
+  }
+  function noteBlock(a) {
+    var cur = NOTES[key(a.name)] || {};
+    var box = el("div", { "class": "text" }, el("h4", { text: "Мои заметки" }));
+    var nt = el("textarea", { "class": "note", id: "f-mynote", placeholder: "Видишь только ты: мысли, договорённости, что не забыть" }); nt.value = cur.text || "";
+    var hint = el("p", { "class": "hint", text: cur.at ? "Сохранено " + cur.at + " · видишь только ты" : "Видишь только ты, другим из команды они не показываются" });
+    var btn = el("button", { "class": "btn", type: "button", text: "Сохранить заметку", onclick: function () {
+      var t = nt.value.trim();
+      if (!live) { NOTES[key(a.name)] = t ? { text: t, at: "сейчас" } : undefined; toast("Пример: в таблицу не пишу"); return; }
+      btn.disabled = true; toast("Сохраняю…");
+      call("note_set", { artist: a.name, text: t }).then(function (res) {
+        var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
+        if (t) NOTES[key(a.name)] = { text: t, at: p && p.at || "" }; else delete NOTES[key(a.name)];
+        btn.disabled = false; hint.textContent = t ? "Сохранено " + (p && p.at || "только что") + " · видишь только ты" : "Заметка удалена";
+        toast(t ? "Заметка сохранена" : "Заметка удалена");
+      }, function (err) { btn.disabled = false; toast(errMsg(err), true); });
+    } });
+    if (NOTES_OK === false) { nt.disabled = true; btn.disabled = true; hint.textContent = "Личные заметки заработают, когда админ обновит скрипт таблицы."; }
+    box.append(nt, el("div", { "class": "actions" }, btn), hint);
+    return box;
+  }
   function loadChats() {
     return call("chat_status", {}).then(function (res) {
       var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
@@ -792,7 +823,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
           if (names.length) OWNERS = names;
           MET = parseMetrics(r[3]);
           setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
-          loadChats();
+          loadChats(); loadNotes();
           var bad = [];
           ["name", "status", "next", "last", "log"].forEach(function (k) { if (colA[k] < 0) bad.push("«" + HA[k] + "»"); });
           if (s.err) notice("Вкладка «Поиск» не прочиталась: " + errMsg(s.err), "");
@@ -1470,12 +1501,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     });
     out.append(blocks);
 
-    if (sg) {
-      var nt = el("textarea", { "class": "note", id: "f-note", placeholder: "Заметки по артисту" }); nt.value = a.comment || ""; if (ro) nt.disabled = true;
-      var nb = el("div", { "class": "text" }, el("h4", { text: "Заметки" }), nt);
-      if (!ro) nb.append(el("button", { "class": "btn", type: "button", text: "Сохранить заметку", onclick: function () { save(TAB_A, a, [{ k: "comment", v: nt.value.trim() }], null, false); } }));
-      out.append(nb);
-    }
+    if (sg && a.comment) blocks.append(el("h4", { text: "Комментарий из таблицы" }), el("p", { text: a.comment }));
+    out.append(noteBlock(a));
     var note = el("textarea", { "class": "note", id: "f-note", placeholder: "Что произошло: ответил, созвонились, договорились…" });
     var add = el("button", { "class": "btn", type: "button", text: "Добавить в лог", onclick: function () {
       var t = note.value.trim(); if (!t) return;
