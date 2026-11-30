@@ -276,6 +276,10 @@ nav.bar .in { grid-template-columns: repeat(5, 1fr); }
 nav.bar .ind { width: calc((100% - 10px) / 5); }
 nav.bar button { font-size: 12.5px; padding: 12px 0; }
 #n-artists, #n-mine { display: none; }
+.mt.up { color: var(--good, #2FBF71); font-weight: 600; }
+.newbtn { width: 100%; margin: 0 0 14px; }
+.nday { margin-top: 18px; }
+.item.unseen .nm::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
 </style>
 
 <style>[hidden]{display:none!important}img{max-width:100%}</style>
@@ -294,11 +298,11 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 </div>
 <div id="toast" class="toast" hidden role="status"></div>
 <nav class="bar" aria-label="Разделы"><div class="in"><span class="ind" id="ind"></span>
-  <button type="button" data-tab="today" id="tab-today">Задачи</button>
-  <button type="button" data-tab="tasks" id="tab-tasks">Создать<span class="n" id="n-tasks"></span></button>
-  <button type="button" data-tab="artists" id="tab-artists">Артисты<span class="n" id="n-artists"></span></button>
+  <button type="button" data-tab="today" id="tab-today">Задачи<span class="n" id="n-tasks"></span></button>
+  <button type="button" data-tab="news" id="tab-news">Новости<span class="n" id="n-news"></span></button>
+  <button type="button" data-tab="mine" id="tab-mine">Артисты<span class="n" id="n-mine"></span></button>
+  <button type="button" data-tab="artists" id="tab-artists">Воронка<span class="n" id="n-artists"></span></button>
   <button type="button" data-tab="search" id="tab-search">Поиск<span class="n" id="n-search"></span></button>
-  <button type="button" data-tab="mine" id="tab-mine">Ростер<span class="n" id="n-mine"></span></button>
 </div></nav>
 
 <script>
@@ -831,7 +835,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   function skeleton() { view.replaceChildren(el("div", null, el("div", { "class": "skel" }), el("div", { "class": "skel" }), el("div", { "class": "skel" }))); }
   function updateCounts() {
     var nt = openTasksDue().length; document.getElementById("n-tasks").textContent = nt ? nt : "";
-    document.getElementById("n-artists").textContent = rowsA.length ? rowsA.length : "";
+    document.getElementById("n-artists").textContent = rowsA.length ? rowsA.filter(function (a) { return a.status !== "Подписан" && a.status !== "Отказ"; }).length || "" : "";
+    var nn = newsUnseen(); document.getElementById("n-news").textContent = nn ? nn : "";
     document.getElementById("n-mine").textContent = rowsA.length ? rowsA.filter(function (a) { return a.status === "Подписан"; }).length || "" : "";
     var nf = newFinds().filter(mineFind).length;
     document.getElementById("n-search").textContent = nf ? nf : "";
@@ -858,6 +863,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   }
 
   var todayScope = "my";
+  function newTaskBtn() { return el("button", { "class": "btn newbtn", type: "button", text: "+ Новая задача", onclick: function () { location.hash = "tasks"; } }); }
   function taskSeg() {
     var nc = rowsT.filter(function (t) { return !t.done && isCommon(t); }).length;
     return el("div", { "class": "seg" }, [["my", "Мои"], ["common", "Общие" + (nc ? " · " + nc : "")]].map(function (o) {
@@ -866,7 +872,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   }
   function renderCommon() {
     var out = el("div");
-    out.append(taskSeg());
+    out.append(taskSeg(), newTaskBtn());
     var open = rowsT.filter(function (t) { return !t.done && isCommon(t); }).sort(taskCmp);
     var doneT = rowsT.filter(function (t) { var d = t.done && isCommon(t) ? pd(t.done) : null; return d && dd(d, TODAY) >= -7; }).sort(function (x, y) { return taskCmp(y, x); });
     out.append(el("div", { "class": "hello" }, el("h2", { text: open.length ? open.length + " " + plural(open.length, "общая задача", "общие задачи", "общих задач") : "Общих задач нет" }), el("p", { text: "План на всю команду. Отметить выполненной может любой, один раз за всех." })));
@@ -900,7 +906,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     silent.sort(function (x, y) { return y.n - x.n; });
     var finds = sortByDateDesc(newFinds().filter(mineFind));
     var out = el("div");
-    out.append(taskSeg());
+    out.append(taskSeg(), newTaskBtn());
     var tkAll = openTasksDue(), tk = tkAll.filter(function (t) { return !isCommon(t); });
     var comm = rowsT.filter(function (t) { return !t.done && isCommon(t); }).sort(taskCmp), outg = rowsT.filter(function (t) { return !t.done && tOut(t); }).sort(taskCmp);
     var total = due.length + nodate.length + tk.length;
@@ -958,12 +964,13 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var listHost = el("div");
     function draw() {
       chips.replaceChildren();
-      ["Все"].concat(STATUSES).forEach(function (s) {
+      ["Все"].concat(STATUSES.filter(function (s) { return s !== "Подписан"; })).forEach(function (s) {
         chips.append(el("button", { "class": "chip", type: "button", "aria-pressed": filter.st === s ? "true" : "false", text: s, onclick: function () { filter.st = s; draw(); } }));
       });
       var q = filter.q.trim().toLowerCase();
       var arr = rowsA.filter(function (a) {
-        if (filter.st !== "Все" && a.status !== filter.st) return false;
+        if (a.status === "Подписан") return false;   // подписанные живут во вкладке «Артисты»
+        if (filter.st === "Все" ? a.status === "Отказ" : a.status !== filter.st) return false;
         if (own !== "Все" && (a.resp || RESP_DEFAULT) !== own) return false;
         return !q || (a.name + " " + a.label + " " + a.tag).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return (STRANK[x.status] == null ? 9 : STRANK[x.status]) - (STRANK[y.status] == null ? 9 : STRANK[y.status]) || x.name.localeCompare(y.name, "ru"); });
@@ -1123,6 +1130,84 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   }
 
   var mineScope = null;   // "my" | "all"
+  // ---------- новости по подписанным артистам: всё считается из Metrics (снимки ym_sync.py) ----------
+  var NEWS_DAYS = 14, NEWS_UP = 15, NEWS_MIN = 300, NEWS_REL_DAYS = 30;   // окно ленты, порог роста/просадки за неделю (% и минимум слушателей), свежесть релиза
+  var MILES = [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 2e6, 5e6];
+  var newsScope = "my", NEWS_SEEN_KEY = "bb_news_seen";
+  function seriesOf(a) {
+    if (live) return MET[a.name] || [];
+    var s = demoSeries(a.name, 60);
+    return s.map(function (l, i) { return { d: addDays(TODAY, i - 59), l: l, rel: null }; });
+  }
+  function pointAt(pts, d) { var v = null; for (var i = 0; i < pts.length && pts[i].d <= d; i++) v = pts[i]; return v; }
+  function newsEvents(arts) {
+    var ev = [], from = addDays(TODAY, -NEWS_DAYS);
+    arts.forEach(function (a) {
+      var pts = seriesOf(a); if (!pts.length) return;
+      var last = pts[pts.length - 1];
+      // релизы: каждый трек один раз, лайки берём из самого свежего снимка
+      var rels = {};
+      pts.forEach(function (p) { if (p.rel && p.rel.t) rels[p.rel.t] = p.rel; });
+      Object.keys(rels).forEach(function (t) {
+        var r = rels[t], rd = pd(r.d); if (!rd) return;
+        var n = dd(TODAY, rd); if (n < 0 || n > NEWS_REL_DAYS) return;
+        ev.push({ a: a, d: rd, icon: "🎵", meta: "релиз", cls: "soon", desc: "«" + t + "»" + (r.k != null ? " · " + kfmt(r.k) + " лайков" : "") });
+      });
+      if (pts.length < 2 || last.d < from) return;
+      // рост или просадка за неделю
+      var base = pointAt(pts, addDays(last.d, -7));
+      if (base && base !== last && base.l > 0) {
+        var diff = last.l - base.l, pct = Math.round(diff / base.l * 100);
+        var prevMax = 0; for (var i = 0; i < pts.length - 1; i++) prevMax = Math.max(prevMax, pts[i].l);
+        var rec = pts.length >= 14 && last.l > prevMax;
+        if (pct >= NEWS_UP && diff >= NEWS_MIN) ev.push({ a: a, d: last.d, icon: "📈", meta: "+" + pct + "%", cls: "up", desc: "за неделю " + kfmt(base.l) + " → " + kfmt(last.l) + " слуш." + (rec ? " · рекорд" : "") });
+        else if (pct <= -NEWS_UP && -diff >= NEWS_MIN) ev.push({ a: a, d: last.d, icon: "📉", meta: pct + "%", cls: "hot", desc: "за неделю " + kfmt(base.l) + " → " + kfmt(last.l) + " слуш." });
+      }
+      // перешагнул круглую отметку
+      for (var j = 1; j < pts.length; j++) {
+        if (pts[j].d < from) continue;
+        MILES.forEach(function (m) {
+          if (pts[j - 1].l < m && pts[j].l >= m) ev.push({ a: a, d: pts[j].d, icon: "🎯", meta: kfmt(m), cls: "up", desc: "перевалил за " + kfmt(m) + " слушателей" });
+        });
+      }
+    });
+    return ev.sort(function (x, y) { return y.d - x.d || x.a.name.localeCompare(y.a.name, "ru"); });
+  }
+  function signedArts(scope) { return rowsA.filter(function (a) { return a.status === "Подписан" && (scope !== "my" || isMine(a)); }); }
+  function newsSeen() { try { return +localStorage.getItem(NEWS_SEEN_KEY) || 0; } catch (e) { return 0; } }
+  function newsUnseen() {
+    var seen = newsSeen(), scope = signedArts("my").length ? "my" : "all";
+    return newsEvents(signedArts(scope)).filter(function (e) { return e.d.getTime() > seen; }).length;
+  }
+  function renderNews() {
+    var mineN = signedArts("my").length;
+    if (newsScope === "my" && !mineN) newsScope = "all";
+    var ev = newsEvents(signedArts(newsScope)), seen = newsSeen();
+    var out = el("div");
+    out.append(el("div", { "class": "seg" }, [["my", "Мои"], ["all", "Все артисты"]].map(function (o) {
+      return el("button", { type: "button", "aria-pressed": newsScope === o[0] ? "true" : "false", text: o[1], onclick: function () { newsScope = o[0]; renderNews(); } });
+    })));
+    if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры придуманы, чтобы показать ленту." })));
+    out.append(el("div", { "class": "hello" }, el("h2", { text: ev.length ? "Что нового у артистов" : "Новостей нет" }),
+      el("p", { text: "Релизы, рост и просадки слушателей за " + days(NEWS_DAYS) + ". Рост и просадка: ±" + NEWS_UP + "% за неделю." })));
+    var byDay = [], cur = null;
+    ev.forEach(function (e) { var k = toIso(e.d); if (!cur || cur.k !== k) { cur = { k: k, d: e.d, list: [] }; byDay.push(cur); } cur.list.push(e); });
+    byDay.forEach(function (g) {
+      var n = dd(TODAY, g.d), title = n === 0 ? "Сегодня" : n === 1 ? "Вчера" : fmtShort(g.d);
+      var items = g.list.map(function (e) {
+        var it = aItem(e.a, e.meta, e.cls, e.icon + " " + e.desc);
+        if (e.d.getTime() > seen) it.classList.add("unseen");
+        return it;
+      });
+      var sec = section(title, g.list.length, limited(items, 12)); sec.classList.add("nday");
+      out.append(sec);
+    });
+    if (!ev.length) out.append(el("div", { "class": "empty", text: live && !Object.keys(MET).length ? "В Metrics пока нет цифр. Нужен запуск ym_sync.py." : "За две недели ничего заметного: без новых релизов и резких скачков." }));
+    view.replaceChildren(out);
+    if (newsScope === "my" || !mineN) { try { if (ev.length) localStorage.setItem(NEWS_SEEN_KEY, String(Math.max(seen, ev[0].d.getTime()))); } catch (e) {} }
+    var b = document.getElementById("n-news"); if (b) b.textContent = "";
+  }
+
   function renderMine() {
     var signed = rowsA.filter(function (a) { return a.status === "Подписан"; }).sort(function (x, y) { return x.name.localeCompare(y.name, "ru"); });
     if (mineScope === null) mineScope = signed.some(isMine) ? "my" : "all";
@@ -1525,6 +1610,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   var tf = { text: "", iso: toIso(TODAY), allDay: true, time: "12:00", artist: "", to: "" };
   function renderTasks() {
     var out = el("div");
+    out.append(el("button", { "class": "back", type: "button", text: "← Задачи", onclick: function () { location.hash = "today"; } }));
     var text = el("input", { "class": "search", type: "text", placeholder: "Что нужно сделать?", value: tf.text, autocomplete: "off", maxlength: "200" });
     text.addEventListener("input", function () { tf.text = text.value; });
     var dateIn = el("input", { "class": "mini-in", type: "date", value: tf.iso, "aria-label": "Дата" });
@@ -1745,16 +1831,17 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   }
 
   // ---------- routing ----------
-  var TABS = ["today", "tasks", "artists", "search", "mine"];
+  var TABS = ["today", "news", "mine", "artists", "search"];
   function route() {
     var h = location.hash.slice(1) || "today", ma = h.match(/^artist-(\d+)$/), mf = h.match(/^find-(\d+)$/);
-    var tab = ma || mf ? lastTab : (TABS.indexOf(h) >= 0 ? h : "today");
+    var tab = ma || mf ? lastTab : (TABS.indexOf(h) >= 0 || h === "tasks" ? h : "today");
     if (!ma && !mf) lastTab = tab;
+    var navTab = tab === "tasks" ? "today" : tab;   // «Новая задача» живёт внутри вкладки «Задачи»
     TABS.forEach(function (t) {
       var b = document.getElementById("tab-" + t);
-      if (t === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+      if (t === navTab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
-    document.getElementById("ind").style.transform = "translateX(" + TABS.indexOf(tab) * 100 + "%)";
+    document.getElementById("ind").style.transform = "translateX(" + TABS.indexOf(navTab) * 100 + "%)";
     updateBusy();
     if (!loaded) { skeleton(); return; }
     var y = window.scrollY;
@@ -1764,6 +1851,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     else if (tab === "search") renderSearch();
     else if (tab === "tasks") renderTasks();
     else if (tab === "mine") renderMine();
+    else if (tab === "news") renderNews();
     else renderToday();
     animateView(!!(ma || mf), h);
     if (!ma && !mf) window.scrollTo(0, y);
