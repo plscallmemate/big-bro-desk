@@ -1608,7 +1608,18 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   function addTask(rec) {
     toast("Добавляю…");
     var t = { row: 0, id: "t" + Date.now().toString(36), text: rec.text, date: rec.date, time: rec.time, artist: rec.artist, done: "", created: nowStamp(), who: rec.to || ME.name, author: ME.name };
-    function done() { rowsT.push(t); updateCounts(); toast(live ? "Задача добавлена" : "Пример: в таблицу не пишу"); route(); }
+    var other = !same(t.who, ME.name);   // поставил другому или всем: боту надо уведомить
+    function done() {
+      rowsT.push(t); updateCounts(); route();
+      if (!live) { toast("Пример: в таблицу не пишу"); return; }
+      if (!other) { toast("Задача добавлена"); return; }
+      toast("Задача добавлена, уведомляю…");
+      call("task_notify", { id: t.id }).then(function (res) {
+        var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
+        var n = p && p.sent || 0;
+        toast(n ? (isCommon(t) ? "Уведомил " + n + " " + plural(n, "человека", "человек", "человек") : "Уведомил " + t.who + " в Telegram") : "Задача добавлена, но уведомление не дошло: " + (isCommon(t) ? "в команде" : "у " + t.who) + " нет Telegram ID", !n);
+      }, function () { toast("Задача добавлена (уведомление не ушло: обнови скрипт таблицы)", true); });
+    }
     if (!live) { done(); return; }
     if (colT.id < 0 || colT.text < 0) { toast("На вкладке «Задачи» нет колонок ID и «Задача»", true); return; }
     var width = Math.max.apply(null, Object.keys(colT).map(function (k) { return colT[k]; })) + 1;
