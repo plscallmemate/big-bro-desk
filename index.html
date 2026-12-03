@@ -202,6 +202,7 @@ textarea.note:focus { outline: none; border-color: var(--accent-t); }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .lbl { fill: var(--muted); font-size: 10px; font-family: var(--font-body); }
+.chart .lbl.sub { font-size: 8px; opacity: .75; }
 .chart .ln { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.1s cubic-bezier(.4, 0, .2, 1) .1s forwards; }
 .chart .ar { fill: var(--ink); fill-opacity: 0.08; animation: fade 1s ease .5s both; }
 .chart .dot { fill: var(--accent-t); transform-box: fill-box; transform-origin: center; animation: pop .5s cubic-bezier(.3, 1.4, .5, 1) 1s both; }
@@ -631,16 +632,20 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     s.append(svg("polyline", { "class": "ln", pathLength: "1", points: pts.join(" ") }));
     return s;
   }
-  function axisFmt(v) { return v >= 1000 ? (Math.round(v / 100) / 10).toString().replace(".", ",") + " тыс." : String(Math.round(v)); }
+  function axisFmt(v) { return v >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace(".", ",") + " млн" : v >= 1000 ? (Math.round(v / 100) / 10).toString().replace(".", ",") + " тыс" : String(Math.round(v)); }
   function chart(series, dropDate, n) {
-    var W = 320, H = 156, L = 50, R = 10, T = 10, B = 24, mn = Math.min.apply(null, series), mx = Math.max.apply(null, series);
+    var mn = Math.min.apply(null, series), mx = Math.max.apply(null, series);
+    // ширина под подписи слева считается по самой длинной («262,8 тыс»), иначе первые цифры обрезаются
+    var W = 320, H = 156, R = 10, T = 10, B = 24, L = Math.max(44, 12 + 5.8 * Math.max(axisFmt(mx).length, axisFmt(mn).length));
     var pad = (mx - mn) * 0.1 || 1; mn -= pad; mx += pad;
     var X = function (i) { return L + i / (series.length - 1) * (W - L - R); };
     var Y = function (v) { return T + (1 - (v - mn) / (mx - mn)) * (H - T - B); };
     var s = svg("svg", { "class": "chart", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "График слушателей" });
-    [mn + pad, (mn + mx) / 2, mx - pad].forEach(function (t) {
+    // слева только максимум и минимум за период — так понятно, в каком коридоре ходят цифры
+    (mx - pad === mn + pad ? [mx - pad] : [mx - pad, mn + pad]).forEach(function (t, i) {
       s.append(svg("line", { "class": "grid", x1: L, x2: W - R, y1: Y(t), y2: Y(t) }));
       var tx = svg("text", { "class": "lbl", x: L - 6, y: Y(t) + 3, "text-anchor": "end" }); tx.textContent = axisFmt(t); s.append(tx);
+      var cap = svg("text", { "class": "lbl sub", x: L - 6, y: Y(t) + 14, "text-anchor": "end" }); cap.textContent = i === 0 ? "макс." : "мин."; s.append(cap);
     });
     var pts = series.map(function (v, i) { return X(i).toFixed(1) + "," + Y(v).toFixed(1); });
     s.append(svg("polygon", { "class": "ar", points: pts.join(" ") + " " + X(series.length - 1) + "," + (H - B) + " " + X(0) + "," + (H - B) }));
@@ -649,6 +654,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var d0 = new Date(TODAY.getTime() - (n - 1) * DAY);
     var a = svg("text", { "class": "lbl", x: L, y: H - 6 }); a.textContent = fmtShort(d0); s.append(a);
     var b = svg("text", { "class": "lbl", x: W - R, y: H - 6, "text-anchor": "end" }); b.textContent = "сегодня"; s.append(b);
+    if (n >= 14) { var mid = svg("text", { "class": "lbl", x: (L + W - R) / 2, y: H - 6, "text-anchor": "middle" }); mid.textContent = fmtShort(new Date(TODAY.getTime() - Math.round((n - 1) / 2) * DAY)); s.append(mid); }
     if (dropDate) {
       var k = n - 1 - dd(TODAY, dropDate);
       if (k >= 0 && k < n) {
@@ -827,14 +833,32 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var M = d.M, cut = addDays(TODAY, -120);   // для ленты и графиков хватает 120 дней
     if (M && M.length > 1) M = [M[0]].concat(M.slice(1).filter(function (r) { var x = pd(r && r[0]); return x && x >= cut; }));
     var o = { v: CACHE_VER, at: Date.now(), me: LAST_ME, A: A, S: S, T: d.T, L: d.L, M: M };
-    try { localStorage.setItem(k, JSON.stringify(o)); }
-    catch (e) { try { o.M = null; localStorage.setItem(k, JSON.stringify(o)); } catch (e2) { try { localStorage.removeItem(k); } catch (e3) {} } }
+    try { localStorage.removeItem(k); } catch (e) {}   // старый кэш (до IndexedDB) не помещался в 5 МБ, чистим
+    idbSet(k, o).catch(function () {});
   }
-  function cacheLoad() {
-    var k = cacheKey(); if (!k) return null;
-    try { var o = JSON.parse(localStorage.getItem(k) || "null"); return o && o.v === CACHE_VER && o.me && Array.isArray(o.A) ? o : null; } catch (e) { return null; }
+  // IndexedDB: места намного больше, чем в localStorage (там ~5 МБ, и фото туда не влезали)
+  var IDB = null;
+  function idb() {
+    if (!IDB) IDB = new Promise(function (res, rej) {
+      try {
+        var r = indexedDB.open("bbdesk", 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      } catch (e) { rej(e); }
+    });
+    return IDB;
   }
-  function cacheDrop() { var k = cacheKey(); if (k) try { localStorage.removeItem(k); } catch (e) {} }
+  function idbReq(mode, fn) {
+    return idb().then(function (db) { return new Promise(function (res, rej) { var q = fn(db.transaction("kv", mode).objectStore("kv")); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); });
+  }
+  function idbSet(k, v) { return idbReq("readwrite", function (st) { return st.put(v, k); }); }
+  function cacheLoad() {   // Promise: кэш или null; ждём не больше 1.5 с, чтобы не тормозить открытие
+    var k = cacheKey(); if (!k || !window.indexedDB) return Promise.resolve(null);
+    var get = idbReq("readonly", function (st) { return st.get(k); }).then(function (o) { return o && o.v === CACHE_VER && o.me && Array.isArray(o.A) ? o : null; }, function () { return null; });
+    return Promise.race([get, new Promise(function (res) { setTimeout(function () { res(null); }, 1500); })]);
+  }
+  function cacheDrop() { var k = cacheKey(); if (k) idbReq("readwrite", function (st) { return st.delete(k); }).catch(function () {}); }
   function applyLists(L, M) {
     var names = (L || []).map(function (x) { return String(x && x[0] || "").trim(); }).filter(Boolean);
     if (names.length) OWNERS = names;
@@ -853,16 +877,20 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     setData(sampleToVals(HA, SAMPLE_A), sampleToVals(HS, SAMPLE_S), false, sampleToVals(HT, SAMPLE_T()));
     notice(msg + " Показываю пример, не всю таблицу, и ничего не сохраняю.", "", action);
   }
+  var loadSeq = 0;
   function load() {
-    var C = TG_INIT && !loaded ? cacheLoad() : null;
+    var seq = ++loadSeq, fresh = false;
     fromCache = !!(loaded && live);   // жмут «Обновить»: если не выйдет, оставляем что было, а не пример
     if (fromCache) document.getElementById("datestr").textContent = longDate(TODAY) + " · обновляю…";
-    if (C) {
+    else if (!loaded) route();
+    var cp = TG_INIT && !loaded ? cacheLoad() : Promise.resolve(null);
+    cp = cp.then(function (C) {
+      if (!C || fresh || seq !== loadSeq || loaded) return;   // свежие данные успели раньше — кэш не нужен
       setMe(C.me); LAST_ME = C.me; applyLists(C.L, C.M); metState = C.M ? "ok" : "loading";
       setData(C.A, C.S && C.S.length > 1 ? C.S : null, true, C.T && C.T.length > 0 ? C.T : null);
       fromCache = true;
       document.getElementById("datestr").textContent = longDate(TODAY) + " · обновляю…";
-    } else if (!loaded) { route(); }
+    });
     if (!TG_INIT) { useSample("Открой апп из Telegram, через бота."); return; }
     Promise.resolve(API).then(function (mcp) {
       if (!mcp) { useSample("Нет доступа к коннекторам в этом окне."); return; }
@@ -879,7 +907,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       return readRange(TAB_A + "!A1:AB300").then(function (valsA) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
         return Promise.all([pS, pT, pL, pM]).then(function (r) {
-          var s = r[0], tt = r[1];
+          var s = r[0], tt = r[1]; fresh = true;
           if (r[3]) { MET = {}; metState = "ok"; } else metState = Object.keys(MET).length ? "ok" : "fail";   // не загрузились — оставляем прошлые цифры
           applyLists(r[2], r[3]);
           setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
@@ -897,14 +925,17 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       }, function (err) {
         var code = err && err.code, retry = { label: "Попробовать снова", fn: load };
         if (code === "unauthorized") { cacheDrop(); showNoAccess(err); return; }
+        return cp.then(function () { failed(err, code, retry); });
+      });
+    }, function () { useSample("Нет доступа к коннекторам."); });
+    function failed(err, code, retry) {
         if (fromCache) {   // показываем прошлые данные, но честно говорим, что они не свежие
           document.getElementById("datestr").textContent = longDate(TODAY) + " · данные с прошлого раза";
           notice("Не получилось обновить: " + errMsg(err) + " Показываю данные с прошлого раза.", "", retry);
           return;
         }
         useSample(errMsg(err), code === "approval_required" || code === "consent_required" ? { label: "Разрешить доступ к таблице", fn: load } : (code === "server_unavailable" || code === "upstream_error" || code === "selection_required" || code === "network" || code === "busy" || code === "api" || !code) ? retry : null);
-      });
-    }, function () { useSample("Нет доступа к коннекторам."); });
+    }
   }
 
   // ---------- screens ----------
@@ -1615,7 +1646,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
         holder.replaceChildren(row);
         if (pts.length > 1) {
           var s = dailySeries(pts).slice(-rng);
-          holder.append(el("div", { "class": "seg" }, [7, 30, 90].map(function (r) { return el("button", { type: "button", "aria-pressed": rng === r ? "true" : "false", text: r + " дн.", onclick: function () { rng = r; drawChart(); } }); })), chart(s, pd(a.drop), s.length));
+          holder.append(el("div", { "class": "seg" }, [7, 30, 90].map(function (r) { return el("button", { type: "button", "aria-pressed": rng === r ? "true" : "false", text: r + " дн.", onclick: function () { rng = r; drawChart(); } }); })), chart(s, pd(a.drop), s.length), el("p", { "class": "hint", text: "Слушатели за месяц по Яндекс Музыке, по одной точке в день. Слева: максимум и минимум за выбранный период." }));
         } else holder.append(el("p", { "class": "hint", text: "График появится, когда накопится хотя бы два дня замеров. Запускай ym_sync.py раз в день. Последний замер: " + fmtFull(last.d) + "." }));
       };
       drawChart();
