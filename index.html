@@ -296,6 +296,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 .rrow .rb { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rrow .rn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .rrow .rk { font-size: 12px; color: var(--muted); }
+.swipe-back { position: fixed; left: 10px; top: 50%; z-index: 30; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); color: var(--muted); opacity: 0; transform: translateY(-50%) scale(.6); pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.swipe-back.ready { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
 .shist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .shist .sd { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
 .shist .sb { color: var(--muted); }
@@ -1266,6 +1268,9 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   // ---------- новости по подписанным артистам: всё считается из Metrics (снимки ym_sync.py) ----------
   var NEWS_DAYS = 14, NEWS_UP = 15, NEWS_MIN = 300, NEWS_REL_DAYS = 30;   // окно ленты, порог роста/просадки за неделю (% и минимум слушателей), свежесть релиза
   var MILES = [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 2e6, 5e6];
+  var newsKind = "all";   // фильтр ленты: all | up | down | rel
+  var NEWS_KINDS = [["all", "Все"], ["up", "📈 Рост"], ["down", "📉 Падение"], ["rel", "🎵 Релизы"]];
+  function newsKindOf(e) { return e.icon === "📉" ? "down" : e.icon === "📈" || e.icon === "🎯" ? "up" : "rel"; }
   var newsScope = "all", NEWS_SEEN_KEY = "bb_news_seen";
   function seriesOf(a) {
     if (live) return MET[a.name] || [];
@@ -1328,10 +1333,15 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   function renderNews() {
     var mineN = signedArts("my").length;
     if (newsScope === "my" && !mineN) newsScope = "all";
-    var ev = newsEvents(signedArts(newsScope)), seen = newsSeen();
+    var evAll = newsEvents(signedArts(newsScope)), seen = newsSeen();
+    var cnt = { all: evAll.length, up: 0, down: 0, rel: 0 }; evAll.forEach(function (e) { cnt[newsKindOf(e)]++; });
+    var ev = newsKind === "all" ? evAll : evAll.filter(function (e) { return newsKindOf(e) === newsKind; });
     var out = el("div");
     out.append(el("div", { "class": "seg" }, [["all", "Все артисты"], ["my", "Мои"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": newsScope === o[0] ? "true" : "false", text: o[1], onclick: function () { newsScope = o[0]; renderNews(); } });
+    })));
+    out.append(el("div", { "class": "chips" }, NEWS_KINDS.map(function (o) {
+      return el("button", { "class": "chip", type: "button", "aria-pressed": newsKind === o[0] ? "true" : "false", text: o[1] + (cnt[o[0]] ? " · " + cnt[o[0]] : ""), onclick: function () { newsKind = o[0]; renderNews(); } });
     })));
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры придуманы, чтобы показать ленту." })));
     out.append(el("div", { "class": "hello" }, el("h2", { text: ev.length ? "Что нового у артистов" : "Новостей нет" }),
@@ -1349,9 +1359,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       out.append(sec);
     });
     if (live && metState === "fail") out.append(metFailBanner());
-    if (!ev.length) out.append(el("div", { "class": "empty", text: live && metState === "loading" ? "Подгружаю цифры из Яндекса…" : live && metState === "fail" ? "Новости появятся, когда загрузятся цифры." : live && !Object.keys(MET).length ? "В Metrics пока нет цифр. Нужен запуск ym_sync.py." : "За две недели ничего заметного: без новых релизов и резких скачков." }));
+    if (!ev.length && evAll.length) out.append(el("div", { "class": "empty", text: newsKind === "up" ? "За две недели никто заметно не вырос." : newsKind === "down" ? "За две недели никто заметно не просел." : "За две недели новых релизов и пресейвов нет." }));
+    else if (!ev.length) out.append(el("div", { "class": "empty", text: live && metState === "loading" ? "Подгружаю цифры из Яндекса…" : live && metState === "fail" ? "Новости появятся, когда загрузятся цифры." : live && !Object.keys(MET).length ? "В Metrics пока нет цифр. Нужен запуск ym_sync.py." : "За две недели ничего заметного: без новых релизов и резких скачков." }));
     view.replaceChildren(out);
-    if (newsScope === "all") { try { if (ev.length) localStorage.setItem(NEWS_SEEN_KEY, String(Math.max(seen, ev[0].d.getTime()))); } catch (e) {} }
+    if (newsScope === "all" && newsKind === "all") { try { if (evAll.length) localStorage.setItem(NEWS_SEEN_KEY, String(Math.max(seen, evAll[0].d.getTime()))); } catch (e) {} }
     var b = document.getElementById("n-news"); if (b) b.textContent = "";
   }
 
@@ -2145,7 +2156,26 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       return false;
     }
     function backBtn() { return view.querySelector("button.back"); }
-    function reset() { view.style.transition = "transform .2s, opacity .2s"; view.style.transform = ""; view.style.opacity = ""; dragging = false; }
+    var GO = 90, hint = null;
+    function arrow() {   // кружок со стрелкой слева: растёт по мере свайпа, краснеет, когда отпустишь — уйдёт назад
+      if (!hint) { hint = el("div", { "class": "swipe-back", "aria-hidden": "true", text: "←" }); document.body.append(hint); }
+      return hint;
+    }
+    function clean() { view.style.transition = ""; view.style.transform = ""; view.style.opacity = ""; view.style.animation = ""; view.style.boxShadow = ""; }
+    function reset() {   // отпустили рано — пружиной обратно
+      dragging = false;
+      view.style.transition = "transform .28s cubic-bezier(.3,1.3,.5,1), opacity .2s";
+      view.style.transform = "translateX(0)"; view.style.opacity = "1";
+      if (hint) { hint.style.transition = "opacity .2s, transform .2s"; hint.style.opacity = "0"; hint.style.transform = "translateY(-50%) scale(.6)"; hint.classList.remove("ready"); }
+      setTimeout(function () { if (!dragging) clean(); }, 300);
+    }
+    function leave(b) {   // уезжаем вправо, потом открываем предыдущую страницу
+      dragging = false;
+      view.style.transition = "transform .18s ease-in, opacity .18s ease-in";
+      view.style.transform = "translateX(" + Math.round(window.innerWidth * 0.6) + "px)"; view.style.opacity = "0";
+      if (hint) { hint.style.transition = "opacity .25s"; hint.style.opacity = "0"; hint.classList.remove("ready"); }
+      setTimeout(function () { clean(); b.click(); }, 170);
+    }
     document.addEventListener("touchstart", function (e) {
       on = e.touches.length === 1 && !!backBtn() && !hScroll(e.target);
       if (!on) return;
@@ -2158,16 +2188,23 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { on = false; return; }   // листают вверх-вниз
         if (dx > 12 && dx > Math.abs(dy) * 1.5) dragging = true; else return;
       }
+      var x = Math.max(0, dx), p = Math.min(1, x / GO), h = arrow();
+      view.style.animation = "none";   // иначе анимация появления страницы перебивает сдвиг
       view.style.transition = "none";
-      view.style.transform = "translateX(" + Math.max(0, dx * 0.45) + "px)";
-      view.style.opacity = String(Math.max(0.55, 1 - dx / 600));
+      view.style.transform = "translateX(" + (x < GO ? x * 0.85 : GO * 0.85 + (x - GO) * 0.35) + "px)";
+      view.style.opacity = String(Math.max(0.6, 1 - x / 700));
+      h.style.transition = "none"; h.style.opacity = String(p);
+      h.style.transform = "translateY(-50%) translateX(" + (p * 10 - 10) + "px) scale(" + (0.6 + 0.4 * p) + ")";
+      h.classList.toggle("ready", p >= 1);
     }, { passive: true });
     document.addEventListener("touchend", function (e) {
       if (!on) return; on = false;
       var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, fast = Date.now() - st < 350;
-      var go = dragging && dx > 0 && Math.abs(dy) < dx * 0.7 && (dx > 90 || (fast && dx > 45));
-      reset();
-      var b = go && backBtn(); if (b) { if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred("light"); } catch (x) {} b.click(); }
+      var go = dragging && dx > 0 && Math.abs(dy) < dx * 0.7 && (dx > GO || (fast && dx > 45));
+      var b = go && backBtn();
+      if (!b) { if (dragging) reset(); return; }
+      if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred("light"); } catch (x) {}
+      leave(b);
     }, { passive: true });
     document.addEventListener("touchcancel", function () { if (on) { on = false; reset(); } }, { passive: true });
   })();
