@@ -279,6 +279,9 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 .mt.up { color: var(--good, #2FBF71); font-weight: 600; }
 .newbtn { width: 100%; margin: 0 0 14px; }
 .nday { margin-top: 18px; }
+.chips.qd { margin: 8px 0 0; }
+.chip.qd { display: block; margin-top: 8px; }
+.fhint { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .item.unseen .nm::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
 </style>
 
@@ -925,7 +928,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       var mtg = md && (a.status === "Созвон" || a.status === "Встреча");
       if (mtg && md >= TODAY) { when = md; what = a.status === "Созвон" ? "созвон" : "встреча"; }   // назначенная встреча важнее старого «следующего касания»
       else {
-        if (nd) { when = nd; what = "касание"; }
+        if (nd) { when = nd; what = "написать"; }
         if (mtg && (!when || md < when)) { when = md; what = a.status === "Созвон" ? "созвон" : "встреча"; }
       }
       if (when && dd(when, TODAY) <= 7) due.push({ a: a, when: when, what: what });
@@ -963,7 +966,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     }), 6)));
     if (CHAT_AT && Date.now() - CHAT_AT > 864e5) out.append(el("div", { "class": "banner" }, el("div", { text: "Чаты из Telegram не обновлялись " + agoText(Date.now() - CHAT_AT) + ". Мак выключен или tg_watch.py не запускался." })));
     if (outg.length) out.append(section("Поставил другим", outg.length, limited(outg.map(taskRow), 8)));
-    if (due.length) out.append(section("Касания", due.length, limited(due.map(function (x) {
+    if (due.length) out.append(section("Созвоны и напоминалки", due.length, limited(due.map(function (x) {
       var n = dd(x.when, TODAY), m = n === 0 ? "сегодня" : n === 1 ? "завтра" : n < 0 ? "просрочено " + days(-n) : "через " + days(n);
       return aItem(x.a, m, n < 0 ? "hot" : n <= 1 ? "soon" : "", x.what + " · " + x.a.status + (x.a.label ? " · " + x.a.label : ""));
     }), 8)));
@@ -1435,17 +1438,6 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     // monthly listeners delta (signed artists get direct monitoring instead)
     if (a.status !== "Подписан" && !ro) out.append(el("div", { "class": "metrics" }, deltaEditor(TAB_A, a)));
 
-    // quick touch: today's contact + when to come back
-    if (a.status !== "Подписан" && a.status !== "Отказ" && !ro) {
-      var panel = el("div", { "class": "panel" }, el("p", { "class": "t", text: "Написал сегодня. Вернуться через" }));
-      var row = el("div", { "class": "row" });
-      [[3, "3 дня"], [7, "неделю"], [14, "2 недели"], [0, "без даты"]].forEach(function (o) {
-        row.append(el("button", { "class": "btn sm", type: "button", text: o[1], onclick: function () { touch(a, o[0]); } }));
-      });
-      panel.append(row, el("p", { "class": "hint", text: "Поставит последний контакт, допишет строку в лог" + (a.status === "Не написал" ? ", статус станет «Написал»" : "") + " и сдвинет следующее касание." }));
-      out.append(panel);
-    }
-
     var st = el("select", { id: "f-status" }); STATUSES.forEach(function (s) { st.append(el("option", { value: s, text: s, selected: s === a.status })); });
     if (STATUSES.indexOf(a.status) < 0 && a.status) st.prepend(el("option", { value: a.status, text: a.status, selected: true }));
     st.addEventListener("change", function () { save(TAB_A, a, [{ k: "status", v: st.value }]); });
@@ -1453,23 +1445,42 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var tags = TAGS.slice(); if (a.tag && tags.indexOf(a.tag) < 0) tags.unshift(a.tag);
     tags.forEach(function (t) { tg.append(el("option", { value: t, text: t, selected: t === a.tag })); });
     tg.addEventListener("change", function () { save(TAB_A, a, [{ k: "tag", v: tg.value }]); });
+    // одна дата на экране: при «Созвон»/«Встреча» только когда созвон/встреча, иначе только «Напомнить написать»
+    var meetMode = a.status === "Созвон" || a.status === "Встреча";
     var nd = pd(a.next), nx = el("input", { id: "f-next", type: "date", value: nd ? toIso(nd) : "" });
-    nx.addEventListener("change", function () { save(TAB_A, a, [{ k: "next", v: nx.value ? fromIso(nx.value) : "" }], null, false); });
+    nx.addEventListener("change", function () { save(TAB_A, a, [{ k: "next", v: nx.value ? fromIso(nx.value) : "" }], "Напомню " + (nx.value ? fmtShort(pd(fromIso(nx.value))) : "— убрал"), true); });
+    var quick = el("div", { "class": "chips qd" }), md0 = pd(a.meet);
+    var qopts = meetMode && md0 && dd(md0, TODAY) >= 2
+      ? [[dd(md0, TODAY) - 1, "За день до"], [dd(md0, TODAY) - 2, "За 2 дня до"]].filter(function (o) { return o[0] >= 1; })
+      : [[1, "Завтра"], [3, "Через 3 дня"], [7, "Через неделю"]];
+    qopts.forEach(function (o) {
+      var d = addDays(TODAY, o[0]);
+      quick.append(el("button", { "class": "chip", type: "button", "aria-pressed": nd && dd(nd, d) === 0 ? "true" : "false", text: o[1], onclick: function () { save(TAB_A, a, [{ k: "next", v: fmtFull(d) }], "Напомню написать " + fmtShort(d)); } }));
+    });
+    if (nd) quick.append(el("button", { "class": "chip", type: "button", text: "Убрать", onclick: function () { save(TAB_A, a, [{ k: "next", v: "" }], "Напоминалку убрал"); } }));
     var md = pd(a.meet), tm = String(a.meet).match(/(\d{1,2}):(\d{2})/);
     var mv = md ? toIso(md) + "T" + (tm ? two(+tm[1]) + ":" + tm[2] : "12:00") : "";
     var mt = el("input", { id: "f-meet", type: "datetime-local", value: mv });
     mt.addEventListener("change", function () {
       var m = mt.value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
-      save(TAB_A, a, [{ k: "meet", v: m ? m[3] + "." + m[2] + "." + m[1] + " " + m[4] : "" }], null, false);
+      var ups = [{ k: "meet", v: m ? m[3] + "." + m[2] + "." + m[1] + " " + m[4] : "" }];
+      save(TAB_A, a, ups, m ? "Записал: " + (a.status === "Встреча" ? "встреча " : "созвон ") + m[3] + "." + m[2] + " в " + m[4] : "Дату убрал");
     });
-    if (ro) { st.disabled = true; tg.disabled = true; nx.disabled = true; mt.disabled = true; }
+    if (ro) { st.disabled = true; tg.disabled = true; nx.disabled = true; mt.disabled = true; quick.hidden = true; }
+    // «Последний контакт» + отдельная кнопка: отметить, что сегодня писал (напоминалку не трогает)
+    var lastBox = el("div", null, el("span", { "class": "v", text: a.last || "—" }));
+    if (!ro && !sg && a.status !== "Отказ" && !(pd(a.last) && dd(TODAY, pd(a.last)) === 0))
+      lastBox.append(el("button", { "class": "chip qd", type: "button", text: "✓ Писал сегодня", onclick: function () { touch(a); } }));
+    var remindFact = fact(meetMode ? "Напомнить связаться" : "Напомнить написать", el("div", null, nx, quick,
+      el("span", { "class": "fhint", text: meetMode ? "Например, за день-два: уточнить, в силе ли " + (a.status === "Встреча" ? "встреча" : "созвон") : "В этот день артист появится в «Задачах»" })), true);
     if (!sg) out.append(el("div", { "class": "facts" },
       fact("Статус", st), fact("Тег", tg),
-      fact("Следующее касание", nx), fact("Созвон или встреча", mt),
-      fact("Первое касание", el("span", { "class": "v", text: a.first || "—" })), fact("Последний контакт", el("span", { "class": "v", text: a.last || "—" })),
+      meetMode ? fact(a.status === "Встреча" ? "Когда встреча" : "Когда созвон", mt, true) : null,
+      remindFact,
+      fact("Первое касание", el("span", { "class": "v", text: a.first || "—" })), fact("Последний контакт", lastBox),
       fact("Оффер", el("span", { "class": "v", text: a.offer || "—" }), true),
       fact("Долг треков", el("span", { "class": "v", text: a.debt || "—" })), fact("Дата дропа", el("span", { "class": "v", text: a.drop || "—" }))));
-    if (a.meet && !md && !sg) out.append(el("p", { "class": "hint", text: "В таблице в поле встречи написано: «" + a.meet + "». Дату выбери выше." }));
+    if (a.meet && !md && !sg && meetMode) out.append(el("p", { "class": "hint", text: "В таблице в поле встречи написано: «" + a.meet + "». Дату выбери выше." }));
 
     if (a.status === "Подписан" && live) {
       var pts = MET[a.name], rng = 30, holder = el("div");
@@ -1504,6 +1515,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     });
     out.append(blocks);
 
+    if (sg) out.append(artistTasks(a));
     out.append(noteBlock(a, true), noteBlock(a, false));
     var note = el("textarea", { "class": "note", id: "f-note", placeholder: "Что произошло: ответил, созвонились, договорились…" });
     var add = el("button", { "class": "btn", type: "button", text: "Добавить в лог", onclick: function () {
@@ -1558,8 +1570,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var ups = [{ k: "last", v: fmtFull(TODAY) }, { k: "log", add: fmtShort(TODAY) + ": написал" }];
     if (!a.first) ups.push({ k: "first", v: fmtFull(TODAY) });
     if (a.status === "Не написал") ups.push({ k: "status", v: "Написал" });
-    ups.push({ k: "next", v: plus ? fmtFull(addDays(TODAY, plus)) : "" });
-    save(TAB_A, a, ups, "Записал: касание сегодня" + (plus ? ", вернуться " + fmtShort(addDays(TODAY, plus)) : ""));
+    if (plus) ups.push({ k: "next", v: fmtFull(addDays(TODAY, plus)) });
+    save(TAB_A, a, ups, "Записал: писал сегодня" + (a.status === "Не написал" ? ", статус «Написал»" : "") + (plus ? ", напомню " + fmtShort(addDays(TODAY, plus)) : ""));
   }
   function addLog(a, text, btn) {
     btn.disabled = true;
@@ -1657,6 +1669,47 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     return el("div", { "class": "task" + (done ? " done" : "") }, chk, el("div", { "class": "tb" }, el("div", { "class": "tt", text: t.text }), meta), acts);
   }
 
+  function toOpts() {
+    var opts = [[ME.name, "Мне"], ["Все", "Вся команда (общая задача)"]], team = ME.team && ME.team.length ? ME.team : ownersAll();
+    team.forEach(function (n) { if (!same(n, ME.name) && !opts.some(function (o) { return same(o[0], n); })) opts.push([n, n]); });
+    return opts;
+  }
+  // карточка своего артиста: задачи по нему + быстрое добавление
+  var atf = { name: "", text: "", iso: "", to: "" };
+  function artistTasks(a) {
+    if (atf.name !== a.name) atf = { name: a.name, text: "", iso: toIso(addDays(TODAY, 1)), to: ME.name };
+    var mine = rowsT.filter(function (t) { return !t.done && same(t.artist, a.name); }).sort(taskCmp);
+    var text = el("input", { "class": "search", type: "text", placeholder: "Что не забыть: созвон по релизу, обложка…", value: atf.text, autocomplete: "off", maxlength: "200" });
+    text.addEventListener("input", function () { atf.text = text.value; });
+    var dateIn = el("input", { "class": "mini-in", type: "date", value: atf.iso, "aria-label": "Дата" });
+    var chips = el("div", { "class": "chips" });
+    function drawDate() {
+      chips.replaceChildren();
+      [["Завтра", 1], ["Через 3 дня", 3], ["Через неделю", 7]].forEach(function (o) {
+        var iso = toIso(addDays(TODAY, o[1]));
+        chips.append(el("button", { "class": "chip", type: "button", "aria-pressed": atf.iso === iso ? "true" : "false", text: o[0], onclick: function () { atf.iso = iso; dateIn.value = iso; drawDate(); } }));
+      });
+    }
+    dateIn.addEventListener("change", function () { if (dateIn.value) { atf.iso = dateIn.value; drawDate(); } });
+    var toBox = el("select", { "class": "mini-in wide", "aria-label": "Кому" });
+    toOpts().forEach(function (o) { toBox.append(el("option", { value: o[0], text: o[1], selected: same(atf.to, o[0]) })); });
+    toBox.addEventListener("change", function () { atf.to = toBox.value; });
+    function submit() {
+      var v = atf.text.trim();
+      if (!v) { toast("Напиши, что нужно сделать", true); text.focus(); return; }
+      var rec = { text: v, date: fromIso(atf.iso || toIso(TODAY)), time: "", artist: a.name, to: atf.to || ME.name };
+      atf.text = "";
+      addTask(rec);
+    }
+    text.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+    drawDate();
+    var box = el("div", { "class": "tform" }, text,
+      el("div", { "class": "line" }, chips, dateIn),
+      el("div", { "class": "line" }, el("span", { "class": "hint", text: "Кому:" }), toBox, el("button", { "class": "btn primary", type: "button", text: "Напомнить", onclick: submit })));
+    var sec = section("Напоминалки по артисту", mine.length || "", mine.length ? el("div", { "class": "list" }, mine.map(taskRow)) : null);
+    sec.append(box, el("p", { "class": "hint", text: "В выбранный день задача появится в «Задачах». Если ставишь коллеге, ему придёт уведомление в Telegram." }));
+    return sec;
+  }
   var tf = { text: "", iso: toIso(TODAY), allDay: true, time: "12:00", artist: "", to: "" };
   function renderTasks() {
     var out = el("div");
@@ -1686,8 +1739,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var toBox = el("select", { "class": "mini-in wide", "aria-label": "Кому" });
     function drawTo() {
       toBox.replaceChildren();
-      var opts = [[ME.name, "Мне"], ["Все", "Вся команда (общая задача)"]], team = ME.team && ME.team.length ? ME.team : ownersAll();
-      team.forEach(function (n) { if (!same(n, ME.name) && !opts.some(function (o) { return same(o[0], n); })) opts.push([n, n]); });
+      var opts = toOpts();
       if (!tf.to) tf.to = ME.name;
       opts.forEach(function (o) { toBox.append(el("option", { value: o[0], text: o[1], selected: same(tf.to, o[0]) })); });
     }

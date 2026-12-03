@@ -20,3 +20,4 @@ tg_watch_cache.json
 
 # настройки Claude Code
 .claude/
+gs/
