@@ -281,6 +281,20 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 .nday { margin-top: 18px; }
 .chips.qd { margin: 8px 0 0; }
 .chip.qd { display: block; margin-top: 8px; }
+.rcal { display: flex; flex-direction: column; gap: 6px; }
+.rmon { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 0 2px; }
+.rmon:first-child { margin-top: 0; }
+.rrow { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; color: var(--ink); font: inherit; }
+.rrow.mine { box-shadow: inset 3px 0 0 var(--accent); }
+.rrow .rd { display: flex; flex-direction: column; align-items: center; min-width: 34px; line-height: 1.1; }
+.rrow .rd b { font-size: 18px; }
+.rrow .rd span { font-size: 11px; color: var(--muted); }
+.rrow .rb { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rrow .rn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.rrow .rk { font-size: 12px; color: var(--muted); }
+.shist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.shist .sd { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+.shist .sb { color: var(--muted); }
 .fhint { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .item.unseen .nm::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
 </style>
@@ -742,7 +756,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   function fetchMe() {
     return mcpH.callTool(SERVER, "whoami", {}, { cache: false }).then(function (res) {
       var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
-      setMe(p); INVITE = "";
+      setMe(p); INVITE = ""; LAST_ME = p;
       // боту нужно разрешение писать человеку в личку, иначе уведомления ему не дойдут; спросим один раз
       try {
         var tgw = window.Telegram && window.Telegram.WebApp, flag = "bb_wa_" + (p && p.name || "");
@@ -799,18 +813,50 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   }
 
   // ---------- data loading ----------
+  // ---------- кэш: открываемся сразу с данными прошлого раза, свежие подтягиваем фоном ----------
+  var LAST_ME = null, CACHE_VER = 1;
+  function cacheKey() { try { var u = TG && TG.initDataUnsafe && TG.initDataUnsafe.user; return u && u.id ? "bb_cache_" + u.id : ""; } catch (e) { return ""; } }
+  function cacheSave(d) {
+    var k = cacheKey(); if (!k) return;
+    var A = d.A.map(function (r) { return r.slice(); }), pc = (d.A[0] || []).map(function (h) { return String(h).trim(); }).indexOf(HA.photo);
+    if (pc >= 0) A.forEach(function (r, i) { if (i > 0 && r[pc] && String(r[pc]).length > 300) r[pc] = ""; });   // фото base64 не храним, слишком тяжёлые
+    var o = { v: CACHE_VER, at: Date.now(), me: LAST_ME, A: A, S: d.S, T: d.T, L: d.L, M: d.M };
+    try { localStorage.setItem(k, JSON.stringify(o)); }
+    catch (e) { try { o.M = null; localStorage.setItem(k, JSON.stringify(o)); } catch (e2) { try { localStorage.removeItem(k); } catch (e3) {} } }
+  }
+  function cacheLoad() {
+    var k = cacheKey(); if (!k) return null;
+    try { var o = JSON.parse(localStorage.getItem(k) || "null"); return o && o.v === CACHE_VER && o.me && Array.isArray(o.A) ? o : null; } catch (e) { return null; }
+  }
+  function cacheDrop() { var k = cacheKey(); if (k) try { localStorage.removeItem(k); } catch (e) {} }
+  function applyLists(L, M) {
+    var names = (L || []).map(function (x) { return String(x && x[0] || "").trim(); }).filter(Boolean);
+    if (names.length) OWNERS = names;
+    if (M) MET = parseMetrics(M);
+  }
+  function typing() { var a = document.activeElement; return a && view.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "button"; }
+  var fromCache = false;
   function setData(valsA, valsS, fromSheet, valsT) {
     var A = parseTable(valsA, HA), S = valsS ? parseTable(valsS, HS) : { cols: mapCols([], HS), rows: [] };
     var T = valsT ? parseTable(valsT, HT, "text") : { cols: mapCols([], HT), rows: [] };
     rowsA = A.rows; colA = A.cols; rowsS = S.rows; colS = S.cols; rowsT = T.rows.filter(function (t) { return t.who || t.author ? tVisible(t) : ME.admin; }); colT = T.cols; live = fromSheet;
-    loaded = true; updateCounts(); route();
+    loaded = true; updateCounts();
+    if (!typing()) route();   // человек что-то печатает в карточке: не перерисовываем под ним, свежие данные покажутся при следующем переходе
   }
   function useSample(msg, action) {
     setData(sampleToVals(HA, SAMPLE_A), sampleToVals(HS, SAMPLE_S), false, sampleToVals(HT, SAMPLE_T()));
     notice(msg + " Показываю пример, не всю таблицу, и ничего не сохраняю.", "", action);
   }
   function load() {
-    loaded = false; route();
+    var C = TG_INIT && !loaded ? cacheLoad() : null;
+    fromCache = !!(loaded && live);   // жмут «Обновить»: если не выйдет, оставляем что было, а не пример
+    if (fromCache) document.getElementById("datestr").textContent = longDate(TODAY) + " · обновляю…";
+    if (C) {
+      setMe(C.me); LAST_ME = C.me; applyLists(C.L, C.M);
+      setData(C.A, C.S && C.S.length > 1 ? C.S : null, true, C.T && C.T.length > 0 ? C.T : null);
+      fromCache = true;
+      document.getElementById("datestr").textContent = longDate(TODAY) + " · обновляю…";
+    } else if (!loaded) { route(); }
     if (!TG_INIT) { useSample("Открой апп из Telegram, через бота."); return; }
     Promise.resolve(API).then(function (mcp) {
       if (!mcp) { useSample("Нет доступа к коннекторам в этом окне."); return; }
@@ -825,10 +871,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
         return Promise.all([pS, pT, pL, pM]).then(function (r) {
           var s = r[0], tt = r[1];
-          var names = (r[2] || []).map(function (x) { return String(x && x[0] || "").trim(); }).filter(Boolean);
-          if (names.length) OWNERS = names;
-          MET = parseMetrics(r[3]);
+          MET = {}; applyLists(r[2], r[3]);
           setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
+          fromCache = false;
+          if (!s.err && !tt.err) meReady.then(function () { cacheSave({ A: valsA, S: s.v, T: tt.v, L: r[2], M: r[3] }); }, function () {});
           loadChats(); loadNotes();
           var bad = [];
           ["name", "status", "next", "last", "log"].forEach(function (k) { if (colA[k] < 0) bad.push("«" + HA[k] + "»"); });
@@ -840,7 +886,12 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
         });
       }, function (err) {
         var code = err && err.code, retry = { label: "Попробовать снова", fn: load };
-        if (code === "unauthorized") { showNoAccess(err); return; }
+        if (code === "unauthorized") { cacheDrop(); showNoAccess(err); return; }
+        if (fromCache) {   // показываем прошлые данные, но честно говорим, что они не свежие
+          document.getElementById("datestr").textContent = longDate(TODAY) + " · данные с прошлого раза";
+          notice("Не получилось обновить: " + errMsg(err) + " Показываю данные с прошлого раза.", "", retry);
+          return;
+        }
         useSample(errMsg(err), code === "approval_required" || code === "consent_required" ? { label: "Разрешить доступ к таблице", fn: load } : (code === "server_unavailable" || code === "upstream_error" || code === "selection_required" || code === "network" || code === "busy" || code === "api" || !code) ? retry : null);
       });
     }, function () { useSample("Нет доступа к коннекторам."); });
@@ -1255,6 +1306,54 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var b = document.getElementById("n-news"); if (b) b.textContent = "";
   }
 
+  // календарь релизов: пресейвы и релизы из Metrics (Яндекс) + «Дата последнего дропа» из таблицы
+  var REL_PAST_DAYS = 90;
+  function releaseEvents(signed) {
+    var ev = [], seen = {};
+    function push(a, d, kind, title, extra) {
+      if (!d) return;
+      var k = key(a.name) + "|" + kind + "|" + key(title || "") + "|" + toIso(d);
+      if (seen[k]) return; seen[k] = 1;
+      ev.push({ a: a, d: d, kind: kind, t: title || "", x: extra || "" });
+    }
+    signed.forEach(function (a) {
+      var rels = {};
+      (MET[a.name] || []).forEach(function (p) {
+        if (p.rel && pd(p.rel.d)) rels[key(p.rel.t)] = p.rel;
+        if (p.up) { var ud = pd(p.up.d); if (ud && dd(ud, TODAY) >= 0) push(a, ud, "pre", p.up.t); }
+      });
+      Object.keys(rels).forEach(function (k) { var r = rels[k]; push(a, pd(r.d), "rel", r.t, r.k != null ? num(r.k) + " лайков" : ""); });
+      var dr = pd(a.drop);
+      if (dr && !ev.some(function (e) { return e.a === a && dd(e.d, dr) === 0; })) push(a, dr, "drop", "");
+    });
+    return ev.filter(function (e) { var x = dd(e.d, TODAY); return x >= 0 || x >= -REL_PAST_DAYS; });
+  }
+  function releaseCalendar(signed) {
+    var ev = releaseEvents(signed), box = el("div");
+    var up = ev.filter(function (e) { return dd(e.d, TODAY) >= 0; }).sort(function (x, y) { return x.d - y.d; });
+    var past = ev.filter(function (e) { return dd(e.d, TODAY) < 0; }).sort(function (x, y) { return y.d - x.d; });
+    var MON = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+    var WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+    var KIND = { pre: ["🔜", "пресейв"], rel: ["🎵", "релиз"], drop: ["📀", "дроп"] };
+    function list(arr) {
+      var wrap = el("div", { "class": "rcal" }), lastM = "";
+      arr.forEach(function (e) {
+        var m = MON[e.d.getMonth()] + (e.d.getFullYear() !== TODAY.getFullYear() ? " " + e.d.getFullYear() : "");
+        if (m !== lastM) { wrap.append(el("div", { "class": "rmon", text: m })); lastM = m; }
+        var x = dd(e.d, TODAY), when = x === 0 ? "сегодня" : x === 1 ? "завтра" : x > 1 ? "через " + days(x) : "";
+        wrap.append(el("button", { "class": "rrow" + (isMine(e.a) ? " mine" : ""), type: "button", onclick: function () { openArtist(e.a); } },
+          el("span", { "class": "rd" }, el("b", { text: two(e.d.getDate()) }), el("span", { text: WD[e.d.getDay()] })),
+          el("span", { "class": "rb" },
+            el("span", { "class": "rn", text: e.a.name + (e.t ? " — «" + e.t + "»" : "") }),
+            el("span", { "class": "rk", text: KIND[e.kind][0] + " " + KIND[e.kind][1] + (when ? " · " + when : "") + (e.x ? " · " + e.x : "") + (e.a.resp ? " · ведёт " + e.a.resp : "") }))));
+      });
+      return wrap;
+    }
+    box.append(section("Скоро", up.length, up.length ? list(up) : el("div", { "class": "empty", text: "Пресейвов и будущих дропов пока не видно. Пресейвы подтягиваются из Яндекса через ym_sync.py." })));
+    if (past.length) box.append(section("Вышло за " + REL_PAST_DAYS + " дней", past.length, list(past)));
+    if (!live) box.append(el("p", { "class": "hint", text: "Это пример: в демо нет данных из Яндекса, видны только даты дропов из таблицы." }));
+    return box;
+  }
   function renderMine() {
     var signed = rowsA.filter(function (a) { return a.status === "Подписан"; }).sort(function (x, y) { return x.name.localeCompare(y.name, "ru"); });
     if (mineScope === null) mineScope = signed.some(isMine) ? "my" : "all";
@@ -1262,9 +1361,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     function curL(a) { var pts = MET[a.name]; return live && pts && pts.length ? pts[pts.length - 1].l : live ? -1 : (function () { var s = demoSeries(a.name, 60); return s[s.length - 1]; })(); }
     mine = mine.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });   // по слушателям, у кого данных нет, в конце
     var out = el("div");
-    out.append(el("div", { "class": "seg" }, [["my", "Мои"], ["all", "Весь ростер"]].map(function (o) {
+    out.append(el("div", { "class": "seg" }, [["my", "Мои"], ["all", "Весь ростер"], ["rel", "Релизы"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; renderMine(); } });
     })));
+    if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
     else if (mine.length && !mine.some(function (a) { return MET[a.name] && MET[a.name].length; })) out.append(el("div", { "class": "banner demo" }, el("div", { text: "В Metrics пока нет цифр по этим артистам. Нужен запуск ym_sync.py." })));
     if (!mine.length) { out.append(el("div", { "class": "empty", text: scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); if (IS_WEB && ME.admin && mcpH) { out.append(inviteBlock()); out.append(notifyBlock()); } view.replaceChildren(out); return; }
@@ -1440,7 +1540,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 
     var st = el("select", { id: "f-status" }); STATUSES.forEach(function (s) { st.append(el("option", { value: s, text: s, selected: s === a.status })); });
     if (STATUSES.indexOf(a.status) < 0 && a.status) st.prepend(el("option", { value: a.status, text: a.status, selected: true }));
-    st.addEventListener("change", function () { save(TAB_A, a, [{ k: "status", v: st.value }]); });
+    st.addEventListener("change", function () {
+      var was = a.status || "—";
+      save(TAB_A, a, [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + " (" + ME.name + ")" }]);
+    });
     var tg = el("select", { id: "f-tag" }); tg.append(el("option", { value: "", text: "—" }));
     var tags = TAGS.slice(); if (a.tag && tags.indexOf(a.tag) < 0) tags.unshift(a.tag);
     tags.forEach(function (t) { tg.append(el("option", { value: t, text: t, selected: t === a.tag })); });
@@ -1509,6 +1612,12 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       out.append(el("section", { "class": "block" }, el("h3", null, el("span", { text: "Последний релиз" }), el("span", { text: "Яндекс Музыка" })), rbox));
     }
 
+    var hist = statusHistory(a);
+    if (hist.length) out.append(el("section", { "class": "block" }, el("h3", null, el("span", { text: "История статусов" }), el("span", { text: String(hist.length) })),
+      el("ol", { "class": "shist" }, hist.map(function (h) {
+        return el("li", null, el("span", { "class": "sd", text: h.d }), el("span", { text: h.from + " → " }), el("b", { text: h.to }), h.by ? el("span", { "class": "sb", text: " · " + h.by }) : null);
+      }))));
+
     var blocks = el("div", { "class": "text" });
     if (!sg) [["Чем интересен", a.why], ["Проблема", a.problem], ["Что можем предложить", a.propose], ["Что известно сейчас", a.known], ["Лог касаний", a.log]].forEach(function (b) {
       if (b[1]) blocks.append(el("h4", { text: b[0] }), el("p", { text: b[1] }));
@@ -1565,11 +1674,21 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     }).then(done, function (err) { toast(errMsg(err), true); route(); });
   }
 
+  // строки лога вида «03.12: статус Написал → Созвон (Саша)» пишутся при смене статуса в карточке
+  function statusHistory(a) {
+    var out = [];
+    String(a.log || "").split("\n").forEach(function (l) {
+      var m = l.trim().match(/^(\d{1,2}\.\d{1,2}(?:\.\d{2,4})?):\s*статус\s+(.+?)\s*→\s*(.+?)(?:\s*\(([^)]+)\))?$/);
+      if (m) out.push({ d: m[1], from: m[2], to: m[3], by: m[4] || "" });
+    });
+    return out;
+  }
   function touch(a, plus) {
     burst();
-    var ups = [{ k: "last", v: fmtFull(TODAY) }, { k: "log", add: fmtShort(TODAY) + ": написал" }];
+    var nw = a.status === "Не написал";
+    var ups = [{ k: "last", v: fmtFull(TODAY) }, { k: "log", add: fmtShort(TODAY) + ": написал" + (nw ? "\n" + fmtShort(TODAY) + ": статус Не написал → Написал (" + ME.name + ")" : "") }];
     if (!a.first) ups.push({ k: "first", v: fmtFull(TODAY) });
-    if (a.status === "Не написал") ups.push({ k: "status", v: "Написал" });
+    if (nw) ups.push({ k: "status", v: "Написал" });
     if (plus) ups.push({ k: "next", v: fmtFull(addDays(TODAY, plus)) });
     save(TAB_A, a, ups, "Записал: писал сегодня" + (a.status === "Не написал" ? ", статус «Написал»" : "") + (plus ? ", напомню " + fmtShort(addDays(TODAY, plus)) : ""));
   }
