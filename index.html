@@ -1222,7 +1222,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   // ---------- новости по подписанным артистам: всё считается из Metrics (снимки ym_sync.py) ----------
   var NEWS_DAYS = 14, NEWS_UP = 15, NEWS_MIN = 300, NEWS_REL_DAYS = 30;   // окно ленты, порог роста/просадки за неделю (% и минимум слушателей), свежесть релиза
   var MILES = [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 2e6, 5e6];
-  var newsScope = "my", NEWS_SEEN_KEY = "bb_news_seen";
+  var newsScope = "all", NEWS_SEEN_KEY = "bb_news_seen";
   function seriesOf(a) {
     if (live) return MET[a.name] || [];
     var s = demoSeries(a.name, 60);
@@ -1274,15 +1274,15 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   function signedArts(scope) { return rowsA.filter(function (a) { return a.status === "Подписан" && (scope !== "my" || isMine(a)); }); }
   function newsSeen() { try { return +localStorage.getItem(NEWS_SEEN_KEY) || 0; } catch (e) { return 0; } }
   function newsUnseen() {
-    var seen = newsSeen(), scope = signedArts("my").length ? "my" : "all";
-    return newsEvents(signedArts(scope)).filter(function (e) { return e.d.getTime() > seen; }).length;
+    var seen = newsSeen();
+    return newsEvents(signedArts("all")).filter(function (e) { return e.d.getTime() > seen; }).length;
   }
   function renderNews() {
     var mineN = signedArts("my").length;
     if (newsScope === "my" && !mineN) newsScope = "all";
     var ev = newsEvents(signedArts(newsScope)), seen = newsSeen();
     var out = el("div");
-    out.append(el("div", { "class": "seg" }, [["my", "Мои"], ["all", "Все артисты"]].map(function (o) {
+    out.append(el("div", { "class": "seg" }, [["all", "Все артисты"], ["my", "Мои"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": newsScope === o[0] ? "true" : "false", text: o[1], onclick: function () { newsScope = o[0]; renderNews(); } });
     })));
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры придуманы, чтобы показать ленту." })));
@@ -1302,7 +1302,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     });
     if (!ev.length) out.append(el("div", { "class": "empty", text: live && !Object.keys(MET).length ? "В Metrics пока нет цифр. Нужен запуск ym_sync.py." : "За две недели ничего заметного: без новых релизов и резких скачков." }));
     view.replaceChildren(out);
-    if (newsScope === "my" || !mineN) { try { if (ev.length) localStorage.setItem(NEWS_SEEN_KEY, String(Math.max(seen, ev[0].d.getTime()))); } catch (e) {} }
+    if (newsScope === "all") { try { if (ev.length) localStorage.setItem(NEWS_SEEN_KEY, String(Math.max(seen, ev[0].d.getTime()))); } catch (e) {} }
     var b = document.getElementById("n-news"); if (b) b.textContent = "";
   }
 
@@ -1356,12 +1356,12 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   }
   function renderMine() {
     var signed = rowsA.filter(function (a) { return a.status === "Подписан"; }).sort(function (x, y) { return x.name.localeCompare(y.name, "ru"); });
-    if (mineScope === null) mineScope = signed.some(isMine) ? "my" : "all";
+    if (mineScope === null) mineScope = "all";
     var scope = mineScope, mine = scope === "my" ? signed.filter(isMine) : signed;
     function curL(a) { var pts = MET[a.name]; return live && pts && pts.length ? pts[pts.length - 1].l : live ? -1 : (function () { var s = demoSeries(a.name, 60); return s[s.length - 1]; })(); }
     mine = mine.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });   // по слушателям, у кого данных нет, в конце
     var out = el("div");
-    out.append(el("div", { "class": "seg" }, [["my", "Мои"], ["all", "Весь ростер"], ["rel", "Релизы"]].map(function (o) {
+    out.append(el("div", { "class": "seg" }, [["all", "Весь ростер"], ["my", "Мои"], ["rel", "Релизы"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; renderMine(); } });
     })));
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
