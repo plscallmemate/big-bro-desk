@@ -33,6 +33,7 @@ if "--ipv6" not in sys.argv:
 HERE = os.path.dirname(os.path.abspath(__file__))
 YM_API = "https://api.music.yandex.net/artists/{id}/brief-info"
 YM_ALBUM = "https://api.music.yandex.net/albums/{id}"
+YM_DISCO = "https://api.music.yandex.net/artists/{id}/direct-albums?page=0&page-size=100&sort-by=year"
 YM_HEADERS = {
     "X-Yandex-Music-Client": "YandexMusicAndroid/24023231",
     "User-Agent": "Yandex-Music-API",
@@ -98,6 +99,27 @@ def pick_upcoming(res):
     except ValueError:
         pass
     return {"id": u.get("id"), "title": u.get("title") or "", "date": date}
+
+
+def fetch_discography(artist_id):
+    """Все свои релизы артиста (альбомы, EP, синглы) с датой и лайками. None — если Яндекс не ответил."""
+    try:
+        data = ym_get(YM_DISCO.format(id=artist_id))
+    except Exception:
+        return None
+    res = (data or {}).get("result") or {}
+    albums = res.get("albums") if isinstance(res, dict) else None
+    if not isinstance(albums, list):
+        return None
+    out = []
+    for a in albums:
+        if not isinstance(a, dict) or a.get("id") is None:
+            continue
+        d = str(a.get("releaseDate") or "")[:10]
+        date = ".".join(reversed(d.split("-"))) if len(d) == 10 else str(a.get("year") or "")
+        out.append({"id": a["id"], "title": a.get("title") or "", "type": a.get("type") or "album",
+                    "date": date, "likes": a.get("likesCount"), "tracks": a.get("trackCount")})
+    return out
 
 
 def ym_get(url, binary=False):
@@ -209,6 +231,7 @@ def main():
     print("Спрашиваю у таблицы, кого обновлять…")
     t = webapp(cfg, params={"action": "targets", "secret": cfg["secret"]})
     ids, need_photo, big_photo = t.get("ids", []), set(t.get("needPhoto", [])), set(t.get("bigPhoto", []))
+    signed = set(t.get("signed", []))   # по подписанным собираем ещё и все релизы
     if not ids:
         sys.exit("В таблице нет ни одной ссылки вида music.yandex.ru/artist/число.")
     print("Артистов: %d, фото нужно: %d" % (len(ids), len(need_photo)))
@@ -229,6 +252,11 @@ def main():
                     pass
             if rel is None:
                 no_release.append(aid)
+            if aid in signed:
+                disc = fetch_discography(aid)
+                if disc is not None:
+                    b["albums"] = disc
+                time.sleep(PAUSE)
             if aid in need_photo:
                 p = fetch_photo(cover, "200x200" if aid in big_photo else "100x100")
                 if not p and aid in big_photo:

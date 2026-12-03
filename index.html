@@ -298,6 +298,11 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 .rrow .rk { font-size: 12px; color: var(--muted); }
 .swipe-back { position: fixed; left: 10px; top: 50%; z-index: 30; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); color: var(--muted); opacity: 0; transform: translateY(-50%) scale(.6); pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .swipe-back.ready { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
+.relbtn { width: 100%; margin: 4px 0 18px; }
+.rrow.rel { cursor: default; }
+.rrow .rl { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.rrow .rl b { font-size: 16px; }
+.rrow .rl span { font-size: 11px; color: var(--muted); }
 .shist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .shist .sd { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
 .shist .sb { color: var(--muted); }
@@ -917,7 +922,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       return readRange(TAB_A + "!A1:AB300").then(function (valsA) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
         return Promise.all([pS, pT, pL, pM]).then(function (r) {
-          var s = r[0], tt = r[1]; fresh = true;
+          var s = r[0], tt = r[1]; fresh = true; RELS = null; RELS_P = null;
           if (r[3]) { MET = {}; metState = "ok"; } else metState = Object.keys(MET).length ? "ok" : "fail";   // не загрузились — оставляем прошлые цифры
           applyLists(r[2], r[3]);
           setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
@@ -1552,6 +1557,63 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     return el("button", { "class": "btn", type: "button", text: label, onclick: function (e) { var b = e.currentTarget; try { navigator.clipboard.writeText(text).then(function () { b.textContent = "Скопировано"; }, function () {}); } catch (err) {} } });
   }
 
+  // ---------- все релизы артиста (лист «Релизы», его заполняет ym_sync.py) ----------
+  var RELS = null, RELS_P = null, relSort = "date";
+  function parseReleases(vals) {
+    var out = {}; if (!vals || vals.length < 2) return out;
+    var h = vals[0].map(function (x) { return String(x).trim(); }), c = function (n) { return h.indexOf(n); };
+    var cn = c("Артист"), ct = c("Название"), cty = c("Тип"), cd = c("Дата"), ck = c("Лайки"), ctr = c("Треков");
+    vals.slice(1).forEach(function (r) {
+      var nm = String(r[cn] || "").trim(); if (!nm) return;
+      (out[key(nm)] = out[key(nm)] || []).push({ t: String(r[ct] || "").trim(), type: String(r[cty] || "").trim(), ds: String(r[cd] || "").trim(), d: pd(r[cd]), k: pnum(r[ck]), tr: pnum(r[ctr]) });
+    });
+    return out;
+  }
+  function loadReleases() {
+    if (RELS) return Promise.resolve(RELS);
+    if (!live) { RELS = parseReleases([["Артист", "Название", "Тип", "Дата", "Лайки", "Треков"],
+      ["skibaxter", "Холодный дом", "альбом", "14.11.2026", "4 210", "11"], ["skibaxter", "Не звони", "сингл", "02.10.2026", "1 875", "1"],
+      ["skibaxter", "Окна", "сингл", "21.08.2026", "2 940", "1"], ["skibaxter", "Ночные", "EP", "03.03.2026", "980", "5"], ["skibaxter", "Первый", "сингл", "12.11.2025", "312", "1"]]); return Promise.resolve(RELS); }
+    if (!RELS_P) RELS_P = readRange("Релизы!A1:H5000").then(function (v) { RELS = parseReleases(v); return RELS; }, function (e) { RELS_P = null; throw e; });
+    return RELS_P;
+  }
+  function renderReleases(i) {
+    var a = rowsA[i], out = el("div");
+    if (!a) { location.hash = lastTab; return; }
+    out.append(el("button", { "class": "back", type: "button", text: "← " + a.name, onclick: function () { location.hash = "artist-" + i; } }));
+    out.append(el("div", { "class": "hello" }, el("h2", { text: "Релизы" }), el("p", { text: a.name + " · Яндекс Музыка" })));
+    var body = el("div"); body.append(el("div", { "class": "skel" }), el("div", { "class": "skel" }));
+    out.append(body); view.replaceChildren(out);
+    loadReleases().then(function (R) {
+      if (!body.isConnected) return;
+      var list = (R[key(a.name)] || []).slice();
+      if (!list.length) { body.replaceChildren(el("div", { "class": "empty", text: "Релизов пока нет. Они появятся после следующего запуска ym_sync.py на маке." })); return; }
+      var tot = list.reduce(function (s, r) { return s + (r.k || 0); }, 0), top = list.reduce(function (b, r) { return (r.k || 0) > (b.k || 0) ? r : b; }, list[0]);
+      var sum = el("div", { "class": "metrics" }, el("div", { "class": "row" },
+        el("div", null, el("div", { "class": "big", text: String(list.length) }), el("div", { "class": "small", text: plural(list.length, "релиз", "релиза", "релизов") })),
+        el("div", null, el("div", { "class": "big", text: num(tot) }), el("div", { "class": "small", text: "лайков всего" }))),
+        top && top.k ? el("div", { "class": "small", text: "Больше всего лайков: «" + top.t + "» · " + num(top.k) }) : null);
+      var seg = el("div", { "class": "seg" }, [["date", "По дате"], ["likes", "По лайкам"]].map(function (o) {
+        return el("button", { type: "button", "aria-pressed": relSort === o[0] ? "true" : "false", text: o[1], onclick: function () { relSort = o[0]; renderReleases(i); } });
+      }));
+      list.sort(relSort === "likes" ? function (x, y) { return (y.k || 0) - (x.k || 0); } : function (x, y) { return (y.d ? y.d.getTime() : 0) - (x.d ? x.d.getTime() : 0); });
+      var box = el("div", { "class": "rcal" }), lastY = "";
+      list.forEach(function (r, n) {
+        var y = r.d ? String(r.d.getFullYear()) : "";
+        if (relSort === "date" && y !== lastY) { box.append(el("div", { "class": "rmon", text: y || "без даты" })); lastY = y; }
+        var share = tot && r.k ? Math.round(r.k / tot * 100) : 0;
+        box.append(el("div", { "class": "rrow rel" },
+          el("span", { "class": "rd" }, el("b", { text: r.d ? two(r.d.getDate()) : "—" }), el("span", { text: r.d ? ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"][r.d.getMonth()] + (relSort === "likes" ? " " + String(r.d.getFullYear()).slice(2) : "") : "" })),
+          el("span", { "class": "rb" }, el("span", { "class": "rn", text: r.t || "Без названия" }),
+            el("span", { "class": "rk", text: [r.type, r.tr && r.tr > 1 ? r.tr + " " + plural(r.tr, "трек", "трека", "треков") : ""].filter(Boolean).join(" · ") })),
+          el("span", { "class": "rl" }, el("b", { text: r.k == null ? "—" : num(r.k) }), el("span", { text: share ? share + "%" : "лайков" }))));
+      });
+      body.replaceChildren(sum, seg, box, el("p", { "class": "hint", text: "Лайки — сколько людей добавили релиз в «Мне нравится» на Яндекс Музыке. Обновляются при каждом запуске ym_sync.py. Процент — доля от всех лайков артиста на релизах." }));
+    }, function (err) {
+      if (!body.isConnected) return;
+      body.replaceChildren(el("div", { "class": "empty", text: /no sheet/.test(err && err.message || "") ? "Листа «Релизы» в таблице ещё нет: он появится после следующего запуска ym_sync.py." : "Не получилось загрузить релизы: " + errMsg(err) }));
+    });
+  }
   function renderCard(i) {
     var a = rowsA[i];
     if (!a) { view.replaceChildren(el("div", { "class": "empty", text: "Артист не найден." })); return; }
@@ -1685,6 +1747,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       }
       out.append(el("section", { "class": "block" }, el("h3", null, el("span", { text: "Последний релиз" }), el("span", { text: "Яндекс Музыка" })), rbox));
     }
+    if (sg) out.append(el("button", { "class": "btn wide relbtn", type: "button", text: "🎵 Все релизы и лайки →", onclick: function () { location.hash = "rels-" + i; } }));
 
     var hist = statusHistory(a);
     if (hist.length) out.append(el("section", { "class": "block" }, el("h3", null, el("span", { text: "История статусов" }), el("span", { text: String(hist.length) })),
@@ -2128,9 +2191,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
   // ---------- routing ----------
   var TABS = ["today", "news", "mine", "artists", "search"];
   function route() {
-    var h = location.hash.slice(1) || "today", ma = h.match(/^artist-(\d+)$/), mf = h.match(/^find-(\d+)$/);
-    var tab = ma || mf ? lastTab : (TABS.indexOf(h) >= 0 || h === "tasks" ? h : "today");
-    if (!ma && !mf) lastTab = tab;
+    var h = location.hash.slice(1) || "today", ma = h.match(/^artist-(\d+)$/), mf = h.match(/^find-(\d+)$/), mr = h.match(/^rels-(\d+)$/);
+    if (mr) ma = mf = null;
+    var tab = ma || mf || mr ? lastTab : (TABS.indexOf(h) >= 0 || h === "tasks" ? h : "today");
+    if (!ma && !mf && !mr) lastTab = tab;
     var navTab = tab === "tasks" ? "today" : tab;   // «Новая задача» живёт внутри вкладки «Задачи»
     TABS.forEach(function (t) {
       var b = document.getElementById("tab-" + t);
@@ -2140,7 +2204,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     updateBusy();
     if (!loaded) { skeleton(); return; }
     var y = window.scrollY;
-    if (ma) renderCard(+ma[1]);
+    if (mr) renderReleases(+mr[1]);
+    else if (ma) renderCard(+ma[1]);
     else if (mf) renderFind(+mf[1]);
     else if (tab === "artists") renderArtists();
     else if (tab === "search") renderSearch();
@@ -2148,8 +2213,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     else if (tab === "mine") renderMine();
     else if (tab === "news") renderNews();
     else renderToday();
-    animateView(!!(ma || mf), h);
-    if (!ma && !mf) window.scrollTo(0, y);
+    animateView(!!(ma || mf || mr), h);
+    if (!ma && !mf && !mr) window.scrollTo(0, y);
   }
   document.querySelectorAll("nav.bar button").forEach(function (b) { b.addEventListener("click", function () { location.hash = b.getAttribute("data-tab"); }); });
   // ---------- без зума и со свайпом назад ----------
