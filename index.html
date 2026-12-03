@@ -637,11 +637,16 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     s.append(svg("polyline", { "class": "ln", pathLength: "1", points: pts.join(" ") }));
     return s;
   }
-  function axisFmt(v) { return v >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace(".", ",") + " млн" : v >= 1000 ? (Math.round(v / 100) / 10).toString().replace(".", ",") + " тыс" : String(Math.round(v)); }
+  function axisFmt(v, dg) {
+    var f = function (x, d) { var p = Math.pow(10, d || 1); return (Math.round(x * p) / p).toString().replace(".", ","); };
+    return v >= 1e6 ? f(v / 1e6, dg) + " млн" : v >= 1000 ? f(v / 1e3, dg) + " тыс" : String(Math.round(v));
+  }
   function chart(series, dropDate, n) {
     var mn = Math.min.apply(null, series), mx = Math.max.apply(null, series);
     // ширина под подписи слева считается по самой длинной («262,8 тыс»), иначе первые цифры обрезаются
-    var W = 320, H = 156, R = 10, T = 10, B = 24, L = Math.max(44, 12 + 5.8 * Math.max(axisFmt(mx).length, axisFmt(mn).length));
+    var dg = mx >= 1e6 ? 2 : 1; while (dg < 3 && axisFmt(mx, dg) === axisFmt(mn, dg)) dg++;   // «1,8 млн» и «1,8 млн» ни о чём не говорят → «1,838 млн» и «1,756 млн»
+    var fmtA = function (v) { return axisFmt(v, dg); };
+    var W = 320, H = 156, R = 10, T = 10, B = 24, L = Math.max(44, 12 + 5.8 * Math.max(fmtA(mx).length, fmtA(mn).length));
     var pad = (mx - mn) * 0.1 || 1; mn -= pad; mx += pad;
     var X = function (i) { return L + i / (series.length - 1) * (W - L - R); };
     var Y = function (v) { return T + (1 - (v - mn) / (mx - mn)) * (H - T - B); };
@@ -649,7 +654,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     // слева только максимум и минимум за период — так понятно, в каком коридоре ходят цифры
     (mx - pad === mn + pad ? [mx - pad] : [mx - pad, mn + pad]).forEach(function (t, i) {
       s.append(svg("line", { "class": "grid", x1: L, x2: W - R, y1: Y(t), y2: Y(t) }));
-      var tx = svg("text", { "class": "lbl", x: L - 6, y: Y(t) + 3, "text-anchor": "end" }); tx.textContent = axisFmt(t); s.append(tx);
+      var tx = svg("text", { "class": "lbl", x: L - 6, y: Y(t) + 3, "text-anchor": "end" }); tx.textContent = fmtA(t); s.append(tx);
       var cap = svg("text", { "class": "lbl sub", x: L - 6, y: Y(t) + 14, "text-anchor": "end" }); cap.textContent = i === 0 ? "макс." : "мин."; s.append(cap);
     });
     var pts = series.map(function (v, i) { return X(i).toFixed(1) + "," + Y(v).toFixed(1); });
@@ -1652,12 +1657,19 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       var bigBox = function (val, cls, label) { return el("div", null, el("div", { "class": "big" + (cls ? " " + cls : ""), text: val }), el("div", { "class": "small", text: label })); };
       var drawChart = function () {
         if (!pts || !pts.length) { holder.replaceChildren(el("p", { "class": "hint", text: "По этому артисту в Metrics пока ничего нет. Проверь ссылку на ЯМ в карточке и запусти ym_sync.py." })); return; }
-        var last = pts[pts.length - 1], prev = pts.length > 1 ? pts[pts.length - 2] : null;
+        var last = pts[pts.length - 1];
+        // рост считаем за выбранный период (7/30/90 дн.); если замеров меньше — с самого первого
+        var full = dailySeries(pts), n = Math.min(rng, full.length), endD = TODAY > last.d ? TODAY : last.d;
+        var startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - (n - 1));
+        var short = full.length < rng, per = short ? "с " + fmtShort(startD) : rng === 7 ? "за неделю" : "за " + rng + " дней";
+        var sign = function (v) { return (v >= 0 ? "+" : "−") + num(Math.abs(v)); };
+        var kAt = null; pts.forEach(function (p) { if (p.k != null && p.d <= startD) kAt = p.k; }); if (kAt == null) pts.some(function (p) { if (p.k != null) { kAt = p.k; return true; } return false; });
         var row = el("div", { "class": "row" }, bigBox(num(last.l), "", "слушателей"));
-        if (last.dl != null) row.append(bigBox((last.dl >= 0 ? "+" : "−") + num(Math.abs(last.dl)), last.dl >= 0 ? "up" : "down", "за месяц, по данным Яндекса"));
+        if (full.length > 1) { var gl = full[full.length - 1] - full[full.length - n]; row.append(bigBox(sign(gl), gl >= 0 ? "up" : "down", per)); }
         if (last.k != null) row.append(bigBox(num(last.k), "", "лайков"));
-        if (prev) { var dd1 = last.l - prev.l; row.append(bigBox((dd1 >= 0 ? "+" : "−") + num(Math.abs(dd1)), dd1 >= 0 ? "up" : "down", "с замера " + fmtShort(prev.d))); }
+        if (last.k != null && kAt != null && full.length > 1) { var gk = last.k - kAt; row.append(bigBox(sign(gk), gk >= 0 ? "up" : "down", "лайков " + per)); }
         holder.replaceChildren(row);
+        if (last.dl != null) holder.append(el("p", { "class": "hint", text: "Яндекс сам считает изменение за месяц: " + sign(last.dl) + " слушателей." }));
         if (pts.length > 1) {
           var s = dailySeries(pts).slice(-rng);
           holder.append(el("div", { "class": "seg" }, [7, 30, 90].map(function (r) { return el("button", { type: "button", "aria-pressed": rng === r ? "true" : "false", text: r + " дн.", onclick: function () { rng = r; drawChart(); } }); })), chart(s, pd(a.drop), s.length), el("p", { "class": "hint", text: "Слушатели за месяц по Яндекс Музыке, по одной точке в день. Слева: максимум и минимум за выбранный период." }));
