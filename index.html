@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>Big Bro Desk</title>
@@ -68,6 +68,9 @@ body::after {
 }
 .wrap { max-width: 520px; margin: 0 auto; position: relative; z-index: 2; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* iPhone сам приближает страницу, если у поля ввода шрифт меньше 16px — отсюда «случайный зум» */
+input, select, textarea { font-size: 16px; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent-t); outline-offset: 2px; }
@@ -2126,6 +2129,48 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     if (!ma && !mf) window.scrollTo(0, y);
   }
   document.querySelectorAll("nav.bar button").forEach(function (b) { b.addEventListener("click", function () { location.hash = b.getAttribute("data-tab"); }); });
+  // ---------- без зума и со свайпом назад ----------
+  ["gesturestart", "gesturechange"].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false }); });   // щипок на iPhone
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  // свайп вправо с любого места экрана = кнопка «← назад» на странице (карточка, задачи)
+  (function () {
+    var sx = 0, sy = 0, st = 0, on = false, dragging = false;
+    function hScroll(n) {   // палец на ленте, которая сама крутится вбок (чипсы и т.п.) — не мешаем ей
+      for (; n && n !== document.body; n = n.parentElement) {
+        if (n.nodeType !== 1) continue;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)) return true;
+        var ox = getComputedStyle(n).overflowX;
+        if ((ox === "auto" || ox === "scroll") && n.scrollWidth > n.clientWidth + 2) return true;
+      }
+      return false;
+    }
+    function backBtn() { return view.querySelector("button.back"); }
+    function reset() { view.style.transition = "transform .2s, opacity .2s"; view.style.transform = ""; view.style.opacity = ""; dragging = false; }
+    document.addEventListener("touchstart", function (e) {
+      on = e.touches.length === 1 && !!backBtn() && !hScroll(e.target);
+      if (!on) return;
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); dragging = false;
+    }, { passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (!on || e.touches.length !== 1) return;
+      var dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+      if (!dragging) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { on = false; return; }   // листают вверх-вниз
+        if (dx > 12 && dx > Math.abs(dy) * 1.5) dragging = true; else return;
+      }
+      view.style.transition = "none";
+      view.style.transform = "translateX(" + Math.max(0, dx * 0.45) + "px)";
+      view.style.opacity = String(Math.max(0.55, 1 - dx / 600));
+    }, { passive: true });
+    document.addEventListener("touchend", function (e) {
+      if (!on) return; on = false;
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, fast = Date.now() - st < 350;
+      var go = dragging && dx > 0 && Math.abs(dy) < dx * 0.7 && (dx > 90 || (fast && dx > 45));
+      reset();
+      var b = go && backBtn(); if (b) { if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred("light"); } catch (x) {} b.click(); }
+    }, { passive: true });
+    document.addEventListener("touchcancel", function () { if (on) { on = false; reset(); } }, { passive: true });
+  })();
   window.addEventListener("hashchange", function () { route(); if (!/^(artist|find)-/.test(location.hash.slice(1))) window.scrollTo(0, 0); });
   document.getElementById("refresh").addEventListener("click", load);
   // свайп вправо от левого края = «← К списку» (как на iOS). Работает, только если на экране есть кнопка «назад».
