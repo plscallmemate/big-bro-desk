@@ -814,13 +814,19 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 
   // ---------- data loading ----------
   // ---------- кэш: открываемся сразу с данными прошлого раза, свежие подтягиваем фоном ----------
-  var LAST_ME = null, CACHE_VER = 1;
+  var LAST_ME = null, CACHE_VER = 2, metState = "loading";   // metState: цифры из Metrics — "loading" | "ok" | "fail"
   function cacheKey() { try { var u = TG && TG.initDataUnsafe && TG.initDataUnsafe.user; return u && u.id ? "bb_cache_" + u.id : ""; } catch (e) { return ""; } }
+  function hIdx(vals, name) { return (vals && vals[0] || []).map(function (h) { return String(h).trim(); }).indexOf(name); }
   function cacheSave(d) {
     var k = cacheKey(); if (!k) return;
-    var A = d.A.map(function (r) { return r.slice(); }), pc = (d.A[0] || []).map(function (h) { return String(h).trim(); }).indexOf(HA.photo);
-    if (pc >= 0) A.forEach(function (r, i) { if (i > 0 && r[pc] && String(r[pc]).length > 300) r[pc] = ""; });   // фото base64 не храним, слишком тяжёлые
-    var o = { v: CACHE_VER, at: Date.now(), me: LAST_ME, A: A, S: d.S, T: d.T, L: d.L, M: d.M };
+    // фото (base64) тяжёлые: храним только у подписанных (плитки во вкладке «Артисты»), у находок из «Поиска» выкидываем
+    var A = d.A.map(function (r) { return r.slice(); }), pc = hIdx(d.A, HA.photo), sc = hIdx(d.A, HA.status);
+    if (pc >= 0) A.forEach(function (r, i) { if (i > 0 && r[pc] && String(r[pc]).length > 300 && (sc < 0 || String(r[sc]).trim() !== "Подписан")) r[pc] = ""; });
+    var S = d.S, spc = hIdx(d.S, HS.photo);
+    if (S && spc >= 0) S = S.map(function (r, i) { if (i === 0 || !r[spc]) return r; r = r.slice(); r[spc] = ""; return r; });
+    var M = d.M, cut = addDays(TODAY, -120);   // для ленты и графиков хватает 120 дней
+    if (M && M.length > 1) M = [M[0]].concat(M.slice(1).filter(function (r) { var x = pd(r && r[0]); return x && x >= cut; }));
+    var o = { v: CACHE_VER, at: Date.now(), me: LAST_ME, A: A, S: S, T: d.T, L: d.L, M: M };
     try { localStorage.setItem(k, JSON.stringify(o)); }
     catch (e) { try { o.M = null; localStorage.setItem(k, JSON.stringify(o)); } catch (e2) { try { localStorage.removeItem(k); } catch (e3) {} } }
   }
@@ -852,7 +858,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     fromCache = !!(loaded && live);   // жмут «Обновить»: если не выйдет, оставляем что было, а не пример
     if (fromCache) document.getElementById("datestr").textContent = longDate(TODAY) + " · обновляю…";
     if (C) {
-      setMe(C.me); LAST_ME = C.me; applyLists(C.L, C.M);
+      setMe(C.me); LAST_ME = C.me; applyLists(C.L, C.M); metState = C.M ? "ok" : "loading";
       setData(C.A, C.S && C.S.length > 1 ? C.S : null, true, C.T && C.T.length > 0 ? C.T : null);
       fromCache = true;
       document.getElementById("datestr").textContent = longDate(TODAY) + " · обновляю…";
@@ -865,13 +871,17 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       meReady.catch(function () {});
       var pS = readRange(TAB_S + "!A1:T700").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
       var pL = readRange("Списки!B2:B60").then(function (v) { return v; }, function () { return null; });
-      var pM = readRange("Metrics!A1:J30000").then(function (v) { return v; }, function () { return null; });
+      metState = metState === "ok" && Object.keys(MET).length ? "ok" : "loading";
+      // свежие 120 дней одним запросом; старый скрипт такого не умеет — тогда читаем лист целиком
+      var pM = meReady.then(function () { return call("metrics_recent", { days: 120 }); }).then(unpack).catch(function () { return readRange("Metrics!A1:J30000"); })
+        .then(function (v) { return v; }, function () { return readRange("Metrics!A1:J30000").catch(function () { return null; }); });
       var pT = readRange(TAB_T + "!A1:I1000").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
       return readRange(TAB_A + "!A1:AB300").then(function (valsA) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
         return Promise.all([pS, pT, pL, pM]).then(function (r) {
           var s = r[0], tt = r[1];
-          MET = {}; applyLists(r[2], r[3]);
+          if (r[3]) { MET = {}; metState = "ok"; } else metState = Object.keys(MET).length ? "ok" : "fail";   // не загрузились — оставляем прошлые цифры
+          applyLists(r[2], r[3]);
           setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
           fromCache = false;
           if (!s.err && !tt.err) meReady.then(function () { cacheSave({ A: valsA, S: s.v, T: tt.v, L: r[2], M: r[3] }); }, function () {});
@@ -1277,6 +1287,10 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     var seen = newsSeen();
     return newsEvents(signedArts("all")).filter(function (e) { return e.d.getTime() > seen; }).length;
   }
+  function metFailBanner() {
+    return el("div", { "class": "banner" }, el("div", { text: "Цифры из Яндекса не загрузились (связь или таблица долго отвечала)." }),
+      el("button", { "class": "btn sm", type: "button", text: "Обновить", onclick: function () { load(); } }));
+  }
   function renderNews() {
     var mineN = signedArts("my").length;
     if (newsScope === "my" && !mineN) newsScope = "all";
@@ -1300,7 +1314,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       var sec = section(title, g.list.length, limited(items, 12)); sec.classList.add("nday");
       out.append(sec);
     });
-    if (!ev.length) out.append(el("div", { "class": "empty", text: live && !Object.keys(MET).length ? "В Metrics пока нет цифр. Нужен запуск ym_sync.py." : "За две недели ничего заметного: без новых релизов и резких скачков." }));
+    if (live && metState === "fail") out.append(metFailBanner());
+    if (!ev.length) out.append(el("div", { "class": "empty", text: live && metState === "loading" ? "Подгружаю цифры из Яндекса…" : live && metState === "fail" ? "Новости появятся, когда загрузятся цифры." : live && !Object.keys(MET).length ? "В Metrics пока нет цифр. Нужен запуск ym_sync.py." : "За две недели ничего заметного: без новых релизов и резких скачков." }));
     view.replaceChildren(out);
     if (newsScope === "all") { try { if (ev.length) localStorage.setItem(NEWS_SEEN_KEY, String(Math.max(seen, ev[0].d.getTime()))); } catch (e) {} }
     var b = document.getElementById("n-news"); if (b) b.textContent = "";
@@ -1366,6 +1381,8 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
     })));
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
+    else if (metState === "loading" && !Object.keys(MET).length) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю цифры из Яндекса…" })));
+    else if (metState === "fail") out.append(metFailBanner());
     else if (mine.length && !mine.some(function (a) { return MET[a.name] && MET[a.name].length; })) out.append(el("div", { "class": "banner demo" }, el("div", { text: "В Metrics пока нет цифр по этим артистам. Нужен запуск ym_sync.py." })));
     if (!mine.length) { out.append(el("div", { "class": "empty", text: scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); if (IS_WEB && ME.admin && mcpH) { out.append(inviteBlock()); out.append(notifyBlock()); } view.replaceChildren(out); return; }
     var box = el("div", { "class": "rgrid" });
@@ -1384,7 +1401,7 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       if (tcm && tcm.kind !== "ok") tile.append(el("span", { "class": "tcm " + tcm.kind, title: tcm.long, text: tcm.kind === "wait" ? "ждёт" : "тишина" }));
       var ls;
       if (!live) { var s = demoSeries(a.name, 60); ls = kfmt(s[s.length - 1]) + " слуш."; }
-      else { var pts = MET[a.name]; ls = pts && pts.length ? kfmt(pts[pts.length - 1].l) + " слуш." : "нет данных"; }
+      else { var pts = MET[a.name]; ls = pts && pts.length ? kfmt(pts[pts.length - 1].l) + " слуш." : metState === "loading" ? "…" : metState === "fail" ? "—" : "нет данных"; }
       tile.append(el("span", { "class": "cap" }, el("span", { "class": "nm", text: a.name }), el("span", { "class": "ls", text: ls })));
       box.append(tile);
     });
