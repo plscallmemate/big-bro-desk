@@ -348,9 +348,9 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   nav.bar:hover .n, nav.bar:has(button:focus-visible) .n { position: static; margin-left: auto; }
   #view { max-width: none; }
   #view .tform, #view .tools, #view .search { max-width: 760px; }
-  /* списки на широком экране в несколько колонок, чтобы не тянулись на всю ширину */
-  #panes:not(.split) #view .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
-  #panes:not(.split) #view .list > * { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+  /* «Задачи» на широком экране: блоки в две колонки, внутри блока список идёт сверху вниз как обычно */
+  #panes:not(.split) .dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+  #panes:not(.split) .dash > :not(.block) { grid-column: 1 / -1; }
   #panes.split { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
   #panes.split #side { display: block; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
   #panes.split #view { max-width: none; }
@@ -1105,7 +1105,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     due.sort(function (x, y) { return x.when - y.when; });
     silent.sort(function (x, y) { return y.n - x.n; });
     var finds = sortByDateDesc(newFinds().filter(mineFind));
-    var out = el("div");
+    var out = el("div", { "class": "dash" });
     out.append(taskSeg(), newTaskBtn());
     var tkAll = openTasksDue(), tk = tkAll.filter(function (t) { return !isCommon(t); });
     var comm = rowsT.filter(function (t) { return !t.done && isCommon(t); }).sort(taskCmp), outg = rowsT.filter(function (t) { return !t.done && tOut(t); }).sort(taskCmp);
