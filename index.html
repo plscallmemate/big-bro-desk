@@ -308,6 +308,16 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 .shist .sb { color: var(--muted); }
 .fhint { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .item.unseen .nm::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+.edit summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; }
+.edit summary::-webkit-details-marker { display: none; }
+.edit summary::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 20px; transition: transform .2s; }
+.edit[open] summary::after { transform: rotate(90deg); }
+.efields { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 14px 0 12px; }
+.ef { display: flex; flex-direction: column; gap: 4px; }
+.ef span { font-size: 12px; color: var(--muted); }
+.ef input, .ef textarea { width: 100%; background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; resize: vertical; }
+.ef input:focus, .ef textarea:focus { outline: none; border-color: var(--accent-t); }
+@media (min-width: 640px) { .efields { grid-template-columns: 1fr 1fr; } .ef.wide { grid-column: 1 / -1; } }
 /* нижнее меню: прибито к низу экрана, плотный фон и иконки, чтобы сразу читалось как переключатель разделов */
 nav.bar { padding: 0; }
 nav.bar .in { max-width: none; border-radius: 22px 22px 0 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: var(--surface2); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); padding: 7px max(10px, env(safe-area-inset-left, 0px)) calc(7px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
@@ -324,7 +334,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   body { padding-left: 104px; padding-right: 32px; padding-bottom: 48px; }
   .wrap { max-width: 1320px; }
   nav.bar { top: 0; right: auto; width: 72px; padding: 84px 10px 20px; border-right: 1px solid var(--line); background: var(--surface); pointer-events: auto; overflow: hidden; transition: width .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s; }
-  nav.bar:hover, nav.bar:focus-within { width: 228px; box-shadow: 16px 0 40px rgba(0, 0, 0, .45); }
+  nav.bar:hover, nav.bar:has(button:focus-visible) { width: 228px; box-shadow: 16px 0 40px rgba(0, 0, 0, .45); }
   nav.bar .in { display: flex; flex-direction: column; gap: 4px; max-width: none; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
   nav.bar .ind { display: none; }
   nav.bar button { flex-direction: row; justify-content: flex-start; gap: 14px; padding: 11px 14px; font-size: 15px; border-radius: 12px; white-space: nowrap; transition: background .2s, color .2s; }
@@ -333,9 +343,9 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   nav.bar button:active { transform: none; }
   nav.bar .ic { flex: none; }
   nav.bar .lb { opacity: 0; transition: opacity .2s; }
-  nav.bar:hover .lb, nav.bar:focus-within .lb { opacity: 1; }
+  nav.bar:hover .lb, nav.bar:has(button:focus-visible) .lb { opacity: 1; }
   nav.bar .n { left: 32px; top: 4px; }
-  nav.bar:hover .n, nav.bar:focus-within .n { position: static; margin-left: auto; }
+  nav.bar:hover .n, nav.bar:has(button:focus-visible) .n { position: static; margin-left: auto; }
   #view { max-width: 880px; }
   #panes.split { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
   #panes.split #side { display: block; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
@@ -422,8 +432,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var STRANK = { "Встреча": 0, "Созвон": 1, "Была встреча": 2, "Был созвон": 3, "Был диалог": 4, "Написал": 5, "Не написал": 6, "Подписан": 7, "Отказ": 8 };
 
   // column headers in the sheet. Columns are found by these names, so moving or inserting columns in the sheet does not break the app.
-  var HA = { name: "Артист", resp: "Ответственный", status: "Статус", first: "Дата первого касания", next: "Следующее касание", meet: "Созвон/встреча (дата и время)", who: "Кто на связи", tg: "ТГ", ig: "Инст", vk: "ВК", mail: "Почта", chan: "Основной канал", extra: "Доп. контакты", label: "Текущий лейбл", tag: "Тег (причина/итог)", offer: "Оффер", debt: "Долг треков", drop: "Дата последнего дропа", last: "Последний контакт", comment: "Коммент", log: "Лог касаний", why: "Чем интересен", problem: "Текущая проблема", propose: "Что можем предложить", known: "Что известно сейчас", ym: "Ссылка ЯМ", photo: "Фото", delta: "Дельта (мес.)" };
-  var HS = { date: "Дата находки", name: "Артист", drop: "Ласт дроп дист", ym: "ЯМ", ig: "Инст", tt: "ТТ", tg: "ТГ", listeners: "Слушатели", likes: "Лайки", ratio: "Лайки/слуш", delta: "Дельта", igf: "Инст подп", ttf: "ТТ подп", tgf: "ТГ подп", found: "FOUND", comment: "Коммент", dyn: "Динамика", decision: "Решение", photo: "Фото", finder: "Кто нашёл" };
+  var HA = { name: "Артист", resp: "Ответственный", status: "Статус", first: "Дата первого касания", next: "Следующее касание", meet: "Созвон/встреча (дата и время)", who: "Кто на связи", tg: "ТГ", ig: "Инст", vk: "ВК", mail: "Почта", chan: "Основной канал", extra: "Доп. контакты", label: "Текущий лейбл", tag: "Тег (причина/итог)", offer: "Оффер", debt: "Долг треков", drop: "Дата последнего дропа", last: "Последний контакт", comment: "Коммент", log: "Лог касаний", why: "Чем интересен", problem: "Текущая проблема", propose: "Что можем предложить", known: "Что известно сейчас", ym: "Ссылка ЯМ", photo: "Фото", delta: "Дельта (мес.)", tt: "ТТ", dm: "ТГ личка" };
+  var HS = { date: "Дата находки", name: "Артист", drop: "Ласт дроп дист", ym: "ЯМ", ig: "Инст", tt: "ТТ", tg: "ТГ", listeners: "Слушатели", likes: "Лайки", ratio: "Лайки/слуш", delta: "Дельта", igf: "Инст подп", ttf: "ТТ подп", tgf: "ТГ подп", found: "FOUND", comment: "Коммент", dyn: "Динамика", decision: "Решение", photo: "Фото", finder: "Кто нашёл", dm: "ТГ личка" };
   var HT = { id: "ID", text: "Задача", date: "Дата", time: "Время", artist: "Артист", done: "Готово", created: "Создано", who: "Кто", author: "Поставил" };
 
   // sample data, used only when the sheet cannot be read
@@ -537,9 +547,11 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function contacts(a) {
     var out = [], seen = {};
     function add(c, id) { id = id.toLowerCase(); if (seen[id]) return; seen[id] = 1; out.push(c); }
-    var t = tgUrl(a.tg); if (t) add({ kind: "tg", label: "", url: t.url, handle: t.handle }, t.url);
+    var dmU = tgUrl(a.dm); if (dmU) add({ kind: "dm", url: dmU.url, handle: dmU.handle }, dmU.url);
+    var t = tgUrl(a.tg); if (t) add({ kind: "tg", label: "", url: t.url, handle: t.handle, chan: !!dmU }, t.url);
     var ig = safeUrl(a.ig); if (ig) add({ kind: "ig", url: ig }, ig);
     var vk = safeUrl(a.vk); if (vk) add({ kind: "vk", url: vk }, vk);
+    var tt = safeUrl(a.tt); if (tt) add({ kind: "tt", url: tt }, tt);
     if (a.mail && /@/.test(a.mail)) add({ kind: "mail", text: a.mail }, a.mail);
     var text = String(a.extra || ""), m;
     var re = /(?<![\w.])@([A-Za-z0-9_]{4,32})/g;
@@ -689,7 +701,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     // ширина под подписи слева считается по самой длинной («262,8 тыс»), иначе первые цифры обрезаются
     var dg = mx >= 1e6 ? 2 : 1; while (dg < 3 && axisFmt(mx, dg) === axisFmt(mn, dg)) dg++;   // «1,8 млн» и «1,8 млн» ни о чём не говорят → «1,838 млн» и «1,756 млн»
     var fmtA = function (v) { return axisFmt(v, dg); };
-    var W = 320, H = 156, R = 10, T = 10, B = 24, L = Math.max(44, 12 + 5.8 * Math.max(fmtA(mx).length, fmtA(mn).length));
+    var cw = Math.round(((view && view.clientWidth) || 320) - 34), W = Math.max(320, Math.min(cw, 1100)), H = Math.round(156 * Math.min(1.55, W / 320)), R = 10, T = 10, B = 24;   // ширина = реальная ширина карточки: на компе шрифт не раздувается
+    var L = Math.max(44, 12 + 5.8 * Math.max(fmtA(mx).length, fmtA(mn).length));
     var pad = (mx - mn) * 0.1 || 1; mn -= pad; mx += pad;
     var X = function (i) { return L + i / (series.length - 1) * (W - L - R); };
     var Y = function (v) { return T + (1 - (v - mn) / (mx - mn)) * (H - T - B); };
@@ -950,14 +963,14 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       mcpH = mcp;
       meReady = IS_WEB ? fetchMe() : Promise.resolve();
       meReady.catch(function () {});
-      var pS = readRange(TAB_S + "!A1:T700").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
+      var pS = readRange(TAB_S + "!A1:V700").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
       var pL = readRange("Списки!B2:B60").then(function (v) { return v; }, function () { return null; });
       metState = metState === "ok" && Object.keys(MET).length ? "ok" : "loading";
       // свежие 120 дней одним запросом; старый скрипт такого не умеет — тогда читаем лист целиком
       var pM = meReady.then(function () { return call("metrics_recent", { days: 120 }); }).then(unpack).catch(function () { return readRange("Metrics!A1:J30000"); })
         .then(function (v) { return v; }, function () { return readRange("Metrics!A1:J30000").catch(function () { return null; }); });
       var pT = readRange(TAB_T + "!A1:I1000").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
-      return readRange(TAB_A + "!A1:AB300").then(function (valsA) {
+      return readRange(TAB_A + "!A1:AE300").then(function (valsA) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
         return Promise.all([pS, pT, pL, pM]).then(function (r) {
           var s = r[0], tt = r[1]; fresh = true; RELS = null; RELS_P = null;
@@ -1179,7 +1192,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   }
 
   var sf = { q: "", st: "Новые", add: false };
-  var nf = { name: "", drop: "", ym: "", ig: "", tt: "", tg: "", listeners: "", likes: "", delta: "", comment: "", finder: RESP_DEFAULT };
+  var nf = { name: "", drop: "", ym: "", ig: "", tt: "", tg: "", dm: "", listeners: "", likes: "", delta: "", comment: "", finder: RESP_DEFAULT };
   function addFind(rec) {
     var nm = rec.name.trim();
     if (rowsS.some(function (c) { return key(c.name) === key(nm); })) { toast("«" + nm + "» уже есть в Поиске", true); return; }
@@ -1190,7 +1203,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (String(item.delta).trim() !== "") { var dn = parseDelta(item.delta); if (dn != null) item.delta = String(dn); }
     item.name = nm; item.date = fmtFull(TODAY); item.decision = ""; item.finder = rec.finder || ME.name;
     function done() {
-      rowsS.push(item); nf = { name: "", drop: "", ym: "", ig: "", tt: "", tg: "", listeners: "", likes: "", delta: "", comment: "", finder: rec.finder || ME.name };
+      rowsS.push(item); nf = { name: "", drop: "", ym: "", ig: "", tt: "", tg: "", dm: "", listeners: "", likes: "", delta: "", comment: "", finder: rec.finder || ME.name };
       sf.add = false; sf.st = "Новые"; sf.q = ""; burst(); updateCounts();
       toast(live ? "Добавил в Поиск" : "Пример: в таблицу не пишу"); route();
     }
@@ -1202,7 +1215,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       for (var i = 1; i < vals.length; i++) if (String(vals[i] && vals[i][0] || "").trim()) last = i + 1;
       var target = last + 1, chain = Promise.resolve();
       // write cell by cell: ratio and "в Artists" are formula columns and must stay untouched
-      ["date", "name", "drop", "ym", "ig", "tt", "tg", "listeners", "likes", "delta", "comment", "finder"].forEach(function (k) {
+      ["date", "name", "drop", "ym", "ig", "tt", "tg", "dm", "listeners", "likes", "delta", "comment", "finder"].forEach(function (k) {
         if (colS[k] >= 0 && item[k] !== "") chain = chain.then(function () { return writeCell(TAB_S, colS[k], target, item[k]); });
       });
       return chain;
@@ -1236,7 +1249,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (!ME.admin) nf.finder = ME.name;
     box.append(field("name", "Имя артиста *"), ME.admin ? ownSel : null, ME.admin ? newOwn : null, field("ym", "Ссылка на Яндекс Музыку"),
       el("p", { "class": "fhint", text: "По ссылке сами подтянутся слушатели, лайки, дельта за месяц и лейбл последнего релиза (при следующей синхронизации с Яндексом)." }),
-      el("div", { "class": "line" }, field("ig", "Инст"), field("tt", "ТТ"), field("tg", "ТГ")),
+      field("dm", "Личный ТГ (для ЛС): @ник"),
+      el("div", { "class": "line" }, field("ig", "Инст"), field("tt", "ТТ"), field("tg", "ТГ-канал")),
       field("comment", "Коммент"),
       el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: "Добавить в Поиск", onclick: submit }),
         el("button", { "class": "btn", type: "button", text: "Отмена", onclick: function () { sf.add = false; route(); } })));
@@ -1690,11 +1704,14 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var want = a.chan === "Инст" ? "ig" : a.chan === "ВК" ? "vk" : a.chan === "Почта" ? "mail" : "tg";
     cs.sort(function (x, y) { return (x.kind === want ? 0 : 1) - (y.kind === want ? 0 : 1); });
     var firstDone = false;
-    (sg ? [] : cs).forEach(function (c) {
-      var primary = !firstDone && c.kind === want; if (primary) firstDone = true;
-      if (c.kind === "tg") actions.append(linkBtn(c.url, "Написать" + (c.label ? " · " + c.label : " " + c.handle), primary));
+    cs.forEach(function (c) {
+      var primary = !sg && !firstDone && !cs.some(function (x) { return x.kind === "dm"; }) && c.kind === want; if (primary) firstDone = true;
+      if (c.kind === "dm") actions.append(linkBtn(c.url, "Написать в ЛС " + c.handle, true));
+      else if (c.kind === "tg" && c.chan) actions.append(linkBtn(c.url, "ТГ-канал " + c.handle));
+      else if (c.kind === "tg") actions.append(linkBtn(c.url, "Написать" + (c.label ? " · " + c.label : " " + c.handle), primary));
       else if (c.kind === "ig") actions.append(linkBtn(c.url, primary ? "Написать в инсте" : "Инстаграм", primary));
       else if (c.kind === "vk") actions.append(linkBtn(c.url, primary ? "Написать в ВК" : "ВК", primary));
+      else if (c.kind === "tt") actions.append(linkBtn(c.url, "ТикТок"));
       else if (c.kind === "mail") actions.append(copyBtn(c.text, "Почта: " + c.text));
     });
     var ymUrl = /^https:\/\/music\.yandex\.ru\/artist\/\d+/.test(a.ym) ? a.ym : null;
@@ -1808,6 +1825,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     } });
     if (!ro && !sg) out.append(el("div", { "class": "text" }, el("h4", { text: "Запись в лог касаний" }), note, add,
       el("p", { "class": "hint", text: live ? "Запись уходит в таблицу с сегодняшней датой, последний контакт станет «сегодня»." : "Это пример, в таблицу ничего не пишется." })));
+    if (!ro) out.append(editBox(TAB_A, a, EDIT_LINKS));
     if (!ro) out.append(removeBlock(a));
     view.replaceChildren(out);
     window.scrollTo(0, 0);
@@ -2087,7 +2105,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var inA = artistNames()[key(c.name)];
     if (inA) return save(TAB_S, c, [{ k: "decision", v: "Пишем" }], "Этот артист уже есть в Artists, решение отметил");
     var t = tgUrl(c.tg), ig = safeUrl(c.ig);
-    var rec = { name: c.name, resp: c.finder || ME.name, status: "Не написал", tg: t ? t.handle : "", ig: ig || "", label: c.drop || "", ym: c.ym || "", comment: c.comment || "", photo: c.photo || "" };
+    var rec = { name: c.name, resp: c.finder || ME.name, status: "Не написал", tg: t ? t.handle : "", ig: ig || "", tt: safeUrl(c.tt) || "", dm: c.dm || "", label: c.drop || "", ym: c.ym || "", comment: c.comment || "", photo: c.photo || "" };
     toast("Переношу в Artists…");
     function done() {
       c.decision = "Пишем"; burst();
@@ -2170,6 +2188,41 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return mcpH.callTool(SERVER, "update_spreadsheet", { spreadsheetId: SHEET_ID, requests: [{ deleteDimension: { range: { sheetId: GID_S, dimension: "ROWS", startIndex: row - 1, endIndex: row } } }] }, { cache: false });
     }).then(done, function (err) { toast(errMsg(err), true); route(); });
   }
+  // ---------- правка данных карточки: контакты, ссылки, заметки ----------
+  var EDIT_LINKS = [["dm", "Личный ТГ (для ЛС)", "@ник артиста или менеджера"], ["tg", "ТГ-канал / группа", "@канал или ссылка t.me/…"], ["ig", "Инстаграм", "ссылка или @ник"], ["tt", "ТикТок", "ссылка или @ник"], ["ym", "Яндекс Музыка", "https://music.yandex.ru/artist/…"]];
+  function normLink(k, v) {   // «@nick» в инсте и тиктоке → полная ссылка, чтобы кнопки в карточке открывались
+    var m = /^@?([A-Za-z0-9_.]{2,40})$/.exec(v); if (!m) return v;
+    if (k === "ig") return "https://instagram.com/" + m[1];
+    if (k === "tt") return "https://www.tiktok.com/@" + m[1];
+    return v;
+  }
+  function editBox(tab, obj, fields) {
+    var cols = tab === TAB_A ? colA : colS;
+    fields = fields.filter(function (f) { return !live || cols[f[0]] >= 0; });
+    var inputs = {}, grid = el("div", { "class": "efields" });
+    fields.forEach(function (f) {
+      var cur = obj[f[0]] == null ? "" : String(obj[f[0]]);
+      var inp = el("input", { type: "text", placeholder: f[2] || "" });
+      inp.value = cur; inputs[f[0]] = inp;
+      inp.addEventListener("keydown", function (e) {   // на компе Enter = «Сохранить»; на телефоне только прячет клавиатуру, сохраняет кнопка
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) btn.click(); else inp.blur();
+      });
+      grid.append(el("label", { "class": "ef" }, el("span", { text: f[1] }), inp));
+    });
+    var btn = el("button", { "class": "btn primary", type: "button", text: "Сохранить", onclick: function () {
+      var ups = fields.filter(function (f) { return inputs[f[0]].value.trim() !== String(obj[f[0]] == null ? "" : obj[f[0]]).trim(); })
+        .map(function (f) { return { k: f[0], v: normLink(f[0], inputs[f[0]].value.trim()) }; });
+      if (!ups.length) { toast("Ничего не поменялось"); return; }
+      var badTg = ups.filter(function (u) { return (u.k === "dm" || u.k === "tg") && u.v && !tgUrl(u.v); })[0];
+      if (badTg) { toast("Такого ника в Телеграме не бывает: только латиница, цифры и _, от 5 символов", true); inputs[badTg.k].focus(); return; }
+      btn.disabled = true; save(tab, obj, ups, "Сохранено: " + ups.length + " " + plural(ups.length, "поле", "поля", "полей"));
+    } });
+    return el("details", { "class": "panel edit" }, el("summary", { text: "✏️ Изменить ссылки" }), grid,
+      el("div", { "class": "row" }, btn), el("p", { "class": "hint", text: "Пустое поле убирает ссылку. Новую ссылку на Яндекс Музыку синк подхватит при следующем запуске." }));
+  }
+
   function renderFind(i) {
     var c = rowsS[i];
     if (!c) { view.replaceChildren(el("div", { "class": "empty", text: "Артист не найден." })); return; }
@@ -2189,10 +2242,11 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var ym = /^https:\/\/music\.yandex\.ru\/artist\/\d+/.test(c.ym) ? c.ym : null;
     if (ym) actions.append(linkBtn(ym, "Яндекс Музыка", true));
     else if (safeUrl(c.ym)) actions.append(linkBtn(c.ym, "ЯМ (ссылка не на артиста)"));
-    var ig = safeUrl(c.ig), tt = safeUrl(c.tt), t = tgUrl(c.tg);
+    var ig = safeUrl(c.ig), tt = safeUrl(c.tt), t = tgUrl(c.tg), dmF = tgUrl(c.dm);
+    if (dmF) actions.append(linkBtn(dmF.url, "Написать в ЛС " + dmF.handle, true));
     if (ig) actions.append(linkBtn(ig, "Инстаграм"));
     if (tt) actions.append(linkBtn(tt, "ТикТок"));
-    if (t) actions.append(linkBtn(t.url, "Телеграм " + t.handle));
+    if (t) actions.append(linkBtn(t.url, "ТГ-канал " + t.handle));
     out.append(actions);
 
     var n = pnum(c.listeners), l = pnum(c.likes);
@@ -2221,6 +2275,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       dec.append(row, el("p", { "class": "hint", text: "«Пишем» создаёт строку в Artists: статус «Не написал», ответственный " + (c.finder || ME.name) + ", ссылки и лейбл из Поиска." }));
     }
     out.append(dec);
+    out.append(editBox(TAB_S, c, EDIT_LINKS));
     out.append(removeFindBlock(c));
     view.replaceChildren(out);
     window.scrollTo(0, 0);
@@ -2270,7 +2325,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     animateView(isCard, h);
     if (!ma && !mf && !mr) window.scrollTo(0, y);
   }
-  document.querySelectorAll("nav.bar button").forEach(function (b) { b.addEventListener("click", function () { location.hash = b.getAttribute("data-tab"); }); });
+  document.querySelectorAll("nav.bar button").forEach(function (b) { b.addEventListener("click", function () { b.blur(); location.hash = b.getAttribute("data-tab"); }); });
   // ---------- без зума и со свайпом назад ----------
   ["gesturestart", "gesturechange"].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false }); });   // щипок на iPhone
   document.addEventListener("touchmove", function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
