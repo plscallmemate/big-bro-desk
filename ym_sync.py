@@ -41,7 +41,7 @@ YM_HEADERS = {
 }
 PAUSE = 0.35          # пауза между запросами, чтобы не злить Яндекс
 PHOTO_LIMIT = 45000   # лимит ячейки Google Таблиц ~50 000 символов
-LABEL_CACHE = os.path.join(HERE, "ym_labels_cache.json")   # id релиза → лейбл: лейбл вышедшего релиза не меняется, второй раз не спрашиваем
+LABEL_CACHE = os.path.join(os.environ.get("YM_CACHE_DIR") or HERE, "ym_labels_cache.json")   # в облаке писать можно только в /tmp   # id релиза → лейбл: лейбл вышедшего релиза не меняется, второй раз не спрашиваем
 
 
 def load_label_cache():
@@ -61,6 +61,9 @@ def save_label_cache(cache):
 
 
 def load_config():
+    # в Яндекс Облаке config.json нет: адрес и пароль лежат в переменных окружения функции
+    if os.environ.get("YM_WEBAPP_URL") and os.environ.get("YM_SYNC_SECRET"):
+        return {"webapp_url": os.environ["YM_WEBAPP_URL"].strip(), "secret": os.environ["YM_SYNC_SECRET"].strip()}
     path = os.path.join(HERE, "config.json")
     try:
         with open(path, encoding="utf-8") as f:

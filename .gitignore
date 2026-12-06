@@ -22,3 +22,4 @@ ym_labels_cache.json
 # настройки Claude Code
 .claude/
 gs/
+cloud/ym_sync.py
