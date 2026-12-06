@@ -1187,6 +1187,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     }
     search.addEventListener("input", function () { filter.q = search.value; draw(); });
     var ownBox = ownChips(function () { renderArtists(); });
+    { wrap.append(newArtistBtn("funnel")); if (naf.open === "funnel") wrap.append(newArtistForm("funnel")); }
     wrap.append(el("div", { "class": "tools" }, search, ownBox, chips), listHost);
     view.replaceChildren(wrap); draw();
   }
@@ -1487,6 +1488,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; renderMine(); } });
     })));
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
+    { out.append(newArtistBtn("roster")); if (naf.open === "roster") out.append(newArtistForm("roster")); }
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
     else if (metState === "loading" && !Object.keys(MET).length) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю цифры из Яндекса…" })));
     else if (metState === "fail") out.append(metFailBanner());
@@ -1836,10 +1838,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     function draw(ask) {
       box.replaceChildren(el("h4", { text: "Убрать из списка" }));
       if (!ask) {
-        box.append(el("button", { "class": "btn sm bad", type: "button", text: "Убрать артиста из Artists", onclick: function () { draw(true); } }));
+        box.append(el("button", { "class": "btn sm bad", type: "button", text: a.status === "Подписан" ? "Убрать из артистов" : "Убрать из воронки", onclick: function () { draw(true); } }));
         return;
       }
-      box.append(el("p", { text: "Строка «" + a.name + "» удалится из вкладки Artists вместе со всеми заметками и логом. Если он есть в Поиске с решением «Пишем», решение сбросится." }),
+      box.append(el("p", { text: "«" + a.name + "» пропадёт " + (a.status === "Подписан" ? "из артистов" : "из воронки") + " (строка удалится из таблицы) вместе с логом. Если он есть в Поиске с решением «Пишем», решение сбросится." }),
         el("div", { "class": "actions" },
           el("button", { "class": "btn sm bad", type: "button", text: "Да, убрать", onclick: function (e) { e.currentTarget.disabled = true; removeArtist(a); } }),
           el("button", { "class": "btn sm", type: "button", text: "Отмена", onclick: function () { draw(false); } })));
@@ -2115,21 +2117,85 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       route();
     }
     if (!live) { done(); return; }
+    appendArtist(rec).then(function () {
+      return findRow(TAB_S, colS.name, c.name);
+    }).then(function (srow) {
+      if (srow && colS.decision >= 0) return writeCell(TAB_S, colS.decision, srow, "Пишем");
+    }).then(done, function (err) { toast(errMsg(err), true); });
+  }
+
+  // новая строка в Artists (из «Поиска» кнопкой «Пишем» или сразу из воронки / ростера)
+  function appendArtist(rec) {
     var width = Math.max.apply(null, Object.keys(colA).map(function (k) { return colA[k]; })) + 1;
-    readRange(TAB_A + "!A1:A1000").then(function (vals) {
+    return readRange(TAB_A + "!A1:A1000").then(function (vals) {
       vals = vals || [];
       var last = 1, exists = false;
-      for (var i = 1; i < vals.length; i++) { var v = String(vals[i] && vals[i][0] || "").trim(); if (v) { last = i + 1; if (key(v) === key(c.name)) exists = true; } }
-      if (exists) return Promise.reject({ message: "«" + c.name + "» уже есть в Artists" });
+      for (var i = 1; i < vals.length; i++) { var v = String(vals[i] && vals[i][0] || "").trim(); if (v) { last = i + 1; if (key(v) === key(rec.name)) exists = true; } }
+      if (exists) return Promise.reject({ message: "«" + rec.name + "» уже есть в Artists" });
       var row = new Array(width).fill("");
       Object.keys(rec).forEach(function (k) { if (colA[k] >= 0) row[colA[k]] = rec[k]; });
       var target = last + 1;
-      return call("update_values", { spreadsheetId: SHEET_ID, range: TAB_A + "!A" + target + ":" + colL(width - 1) + target, values: [row] }).then(function () {
-        return findRow(TAB_S, colS.name, c.name);
-      }).then(function (srow) {
-        if (srow && colS.decision >= 0) return writeCell(TAB_S, colS.decision, srow, "Пишем");
-      });
-    }).then(done, function (err) { toast(errMsg(err), true); });
+      return call("update_values", { spreadsheetId: SHEET_ID, range: TAB_A + "!A" + target + ":" + colL(width - 1) + target, values: [row] });
+    });
+  }
+  var naf = { open: "", name: "", resp: "", status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
+  function newArtistBtn(where) {   // where: "funnel" | "roster"
+    var on = naf.open === where;
+    return el("div", { "class": "actions", style: "margin-top:0" }, el("button", { "class": "btn primary", type: "button", text: on ? "Закрыть форму" : where === "roster" ? "+ Добавить в ростер" : "+ Добавить в воронку", onclick: function () { naf.open = on ? "" : where; route(); } }));
+  }
+  function newArtistForm(where) {
+    var roster = where === "roster", box = el("div", { "class": "tform" });
+    if (!naf.resp) naf.resp = ME.name;
+    function field(k, ph) {
+      var i = el("input", { "class": "search", type: "text", placeholder: ph, value: naf[k], autocomplete: "off" });
+      i.addEventListener("input", function () { naf[k] = i.value; });
+      i.addEventListener("keydown", function (e) { if (e.key === "Enter" && window.matchMedia("(hover: hover) and (pointer: fine)").matches) submit(); });
+      return i;
+    }
+    var who = el("select", { "aria-label": "Кто ведёт" });
+    var names = ownersAll().slice(); if (names.indexOf(naf.resp) < 0) names.unshift(naf.resp); if (names.indexOf("Не закреплён") < 0) names.push("Не закреплён");
+    names.forEach(function (n) { who.append(el("option", { value: n, text: "Ведёт: " + n, selected: n === naf.resp })); });
+    who.addEventListener("change", function () { naf.resp = who.value; });
+    var st = null;
+    if (!roster) {
+      st = el("select", { "aria-label": "Статус" });
+      STATUSES.filter(function (x) { return x !== "Подписан"; }).forEach(function (x) { st.append(el("option", { value: x, text: "Статус: " + x, selected: x === naf.status })); });
+      st.addEventListener("change", function () { naf.status = st.value; });
+    }
+    function submit() {
+      var nm = naf.name.trim();
+      if (!nm) { toast("Нужно хотя бы имя артиста", true); return; }
+      var inA = artistNames()[key(nm)];
+      if (inA) { toast("«" + nm + "» уже в Artists (" + (inA.status || "—") + "), его ведёт " + (inA.resp || "—"), true); return; }
+      var dm = naf.dm.trim(), tg = naf.tg.trim();
+      if (dm && !tgUrl(dm)) { toast("Личный ТГ: только латиница, цифры и _, от 5 символов", true); return; }
+      if (tg && !tgUrl(tg)) { toast("ТГ-канал: только латиница, цифры и _, от 5 символов", true); return; }
+      var status = roster ? "Подписан" : naf.status;
+      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(),
+        first: status === "Не написал" ? "" : fmtFull(TODAY), log: fmtShort(TODAY) + ": добавлен сразу " + (roster ? "в ростер" : "в воронку") + " со статусом " + status + " (" + ME.name + ")" };
+      var inS = rowsS.filter(function (c) { return key(c.name) === key(nm); })[0];
+      toast("Добавляю…");
+      function done() {
+        var fresh = { row: 0 }; Object.keys(HA).forEach(function (k) { fresh[k] = rec[k] || ""; });
+        rowsA.push(fresh); if (inS) inS.decision = "Пишем";
+        naf = { open: "", name: "", resp: naf.resp, status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
+        burst(); updateCounts();
+        toast(live ? "Добавил " + (roster ? "в ростер" : "в воронку") : "Пример: в таблицу не пишу"); route();
+      }
+      if (!live) { done(); return; }
+      appendArtist(rec).then(function () {
+        if (inS && colS.decision >= 0) return findRow(TAB_S, colS.name, inS.name).then(function (r) { if (r) return writeCell(TAB_S, colS.decision, r, "Пишем"); });
+      }).then(done, function (err) { toast(errMsg(err), true); });
+    }
+    box.append(field("name", "Имя артиста *"), who); if (st) box.append(st);
+    box.append(
+      field("ym", "Ссылка на Яндекс Музыку"),
+      el("p", { "class": "fhint", text: roster ? "Слушатели, лайки и релизы подтянутся по ссылке при следующей синхронизации с Яндексом." : "Если артист уже есть в Поиске, ему поставится решение «Пишем»." }),
+      field("dm", "Личный ТГ (для ЛС): @ник"),
+      el("div", { "class": "line" }, field("ig", "Инст"), field("tt", "ТТ"), field("tg", "ТГ-канал")),
+      el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: roster ? "Добавить в ростер" : "Добавить в воронку", onclick: submit }),
+        el("button", { "class": "btn", type: "button", text: "Отмена", onclick: function () { naf.open = ""; route(); } })));
+    return box;
   }
 
   function deltaEditor(tab, c) {
@@ -2298,7 +2364,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var h = location.hash.slice(1) || "today", ma = h.match(/^artist-(\d+)$/), mf = h.match(/^find-(\d+)$/), mr = h.match(/^rels-(\d+)$/);
     if (mr) ma = mf = null;
     var tab = ma || mf || mr ? lastTab : (TABS.indexOf(h) >= 0 || h === "tasks" ? h : "today");
-    if (!ma && !mf && !mr) lastTab = tab;
+    if (!ma && !mf && !mr) { if (tab !== lastTab) naf.open = ""; lastTab = tab; }   // форма добавления закрывается при переходе в другой раздел
     var navTab = tab === "tasks" ? "today" : tab;   // «Новая задача» живёт внутри вкладки «Задачи»
     TABS.forEach(function (t) {
       var b = document.getElementById("tab-" + t);
