@@ -1122,6 +1122,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return aItem(aBy[key(s.r.artist)], s.short.replace("ждёт ", ""), "hot", "в чате: " + s.r.waitWhere);
     }), 8)));
     if (tk.length) out.append(section("Мои задачи", tk.length, limited(tk.map(taskRow), 8)));
+    var later = rowsT.filter(function (t) { return !t.done && tMine(t) && !isCommon(t) && dd(tDate(t), TODAY) > 0; }).sort(taskCmp);
+    if (later.length) out.append(section("Дальше по плану", later.length, limited(later.map(taskRow), 6)));
     if (cq.length) out.append(section("🟡 Тишина в чатах", cq.length, limited(cq.map(function (s) {
       var a = aBy[key(s.r.artist)];
       return aItem(a, days(Math.floor((Date.now() - s.r.last) / 864e5)), "", "последнее: " + s.r.where + " · " + a.status);
@@ -1972,7 +1974,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     else if (tOut(t)) meta.append(el("span", { "class": "tag-all", text: "для " + t.who }));
     else if (t.author && !same(t.author, ME.name)) meta.append(el("span", { "class": "tag-all", text: "от " + t.author }));
     if (done && isCommon(t)) { var cl = String(t.done).split(" · ")[1]; if (cl) meta.append(el("span", { text: "закрыл " + cl })); }
-    if (!done && diff !== 0) meta.append(el("span", { "class": diff < 0 ? "late" : "", text: diff < 0 ? "просрочено " + days(-diff) : fmtShort(tDate(t)) }));
+    if (!done && diff !== 0) meta.append(el("span", { "class": diff < 0 ? "late" : "", text: diff < 0 ? "просрочено " + days(-diff) : diff === 1 ? "завтра" : fmtShort(tDate(t)) }));
     var canEdit = ME.admin || tMine(t) || same(t.author, ME.name);
     if (art) meta.append(el("button", { "class": "tag-art", type: "button", text: t.artist, onclick: function () { openArtist(art); } }));
     else if (t.artist) meta.append(el("span", { text: t.artist }));
