@@ -16,6 +16,7 @@ HANDOFF.md
 *.session
 *.session-journal
 tg_watch_cache.json
+ym_labels_cache.json
 .venv/
 
 # настройки Claude Code

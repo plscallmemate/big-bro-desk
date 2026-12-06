@@ -41,6 +41,23 @@ YM_HEADERS = {
 }
 PAUSE = 0.35          # пауза между запросами, чтобы не злить Яндекс
 PHOTO_LIMIT = 45000   # лимит ячейки Google Таблиц ~50 000 символов
+LABEL_CACHE = os.path.join(HERE, "ym_labels_cache.json")   # id релиза → лейбл: лейбл вышедшего релиза не меняется, второй раз не спрашиваем
+
+
+def load_label_cache():
+    try:
+        with open(LABEL_CACHE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_label_cache(cache):
+    try:
+        with open(LABEL_CACHE, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def load_config():
@@ -242,7 +259,8 @@ def main():
     t = webapp(cfg, params={"action": "targets", "secret": cfg["secret"]})
     ids, need_photo, big_photo = t.get("ids", []), set(t.get("needPhoto", [])), set(t.get("bigPhoto", []))
     signed = set(t.get("signed", []))   # по подписанным собираем ещё и все релизы
-    need_label = set(t.get("needLabel", []))   # в «Поиске» пустой «Ласт дроп дист» — узнаём лейбл последнего релиза
+    need_label = set(t.get("needLabel", []))   # находки из «Поиска»: следим за лейблом последнего релиза
+    label_cache = load_label_cache()
     if not ids:
         sys.exit("В таблице нет ни одной ссылки вида music.yandex.ru/artist/число.")
     print("Артистов: %d, фото нужно: %d" % (len(ids), len(need_photo)))
@@ -255,6 +273,8 @@ def main():
         else:
             cover = b.pop("cover")
             rel = b.get("release")
+            if rel and not rel.get("label") and str(rel["id"]) in label_cache:
+                rel["label"] = label_cache[str(rel["id"])]
             # в brief-info у релиза может не быть лайков или лейбла — тогда спрашиваем сам альбом
             if rel and (rel.get("likes") is None or (aid in need_label and not rel.get("label"))):
                 try:
@@ -268,6 +288,8 @@ def main():
                         rel["label"] = labels_of(full)
                 except Exception:
                     pass
+            if rel and rel.get("label"):
+                label_cache[str(rel["id"])] = rel["label"]
             if rel is None:
                 no_release.append(aid)
             if aid in signed:
@@ -286,6 +308,7 @@ def main():
         time.sleep(PAUSE)
     print()
 
+    save_label_cache(label_cache)
     if not briefs:
         sys.exit("Не получил ни одного ответа от Яндекса. Проверь VPN.")
     print("Отправляю в таблицу…")
