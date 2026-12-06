@@ -1103,6 +1103,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       if (a.debt) debt.push(a);
     });
     due.sort(function (x, y) { return x.when - y.when; });
+    var dueLater = due.filter(function (x) { return dd(x.when, TODAY) > 0; });
+    due = due.filter(function (x) { return dd(x.when, TODAY) <= 0; });
     silent.sort(function (x, y) { return y.n - x.n; });
     var finds = sortByDateDesc(newFinds().filter(mineFind));
     var out = el("div", { "class": "dash" });
@@ -1122,21 +1124,25 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return aItem(aBy[key(s.r.artist)], s.short.replace("ждёт ", ""), "hot", "в чате: " + s.r.waitWhere);
     }), 8)));
     if (tk.length) out.append(section("Мои задачи", tk.length, limited(tk.map(taskRow), 8)));
-    var later = rowsT.filter(function (t) { return !t.done && tMine(t) && !isCommon(t) && dd(tDate(t), TODAY) > 0; }).sort(taskCmp);
-    if (later.length) out.append(section("Дальше по плану", later.length, limited(later.map(taskRow), 6)));
     if (cq.length) out.append(section("🟡 Тишина в чатах", cq.length, limited(cq.map(function (s) {
       var a = aBy[key(s.r.artist)];
       return aItem(a, days(Math.floor((Date.now() - s.r.last) / 864e5)), "", "последнее: " + s.r.where + " · " + a.status);
     }), 6)));
     if (CHAT_AT && Date.now() - CHAT_AT > 864e5) out.append(el("div", { "class": "banner" }, el("div", { text: "Чаты из Telegram не обновлялись " + agoText(Date.now() - CHAT_AT) + ". Мак выключен или tg_watch.py не запускался." })));
     if (outg.length) out.append(section("Поставил другим", outg.length, limited(outg.map(taskRow), 8)));
-    if (due.length) out.append(section("Созвоны и напоминалки", due.length, limited(due.map(function (x) {
+    function dueItem(x) {
       var n = dd(x.when, TODAY), m = n === 0 ? "сегодня" : n === 1 ? "завтра" : n < 0 ? "просрочено " + days(-n) : "через " + days(n);
       return aItem(x.a, m, n < 0 ? "hot" : n <= 1 ? "soon" : "", x.what + " · " + x.a.status + (x.a.label ? " · " + x.a.label : ""));
-    }), 8)));
+    }
+    if (due.length) out.append(section("Созвоны и напоминалки на сегодня", due.length, limited(due.map(dueItem), 8)));
     if (nodate.length) out.append(section("Нужна дата", nodate.length, limited(nodate.map(function (a) {
       return aItem(a, "назначить", "hot", "статус «" + a.status + "», а даты в таблице нет");
     }), 8)));
+    // всё, что не на сегодня: свои задачи на будущие дни + созвоны и напоминалки на неделю вперёд, вперемешку по дате
+    var later = rowsT.filter(function (t) { return !t.done && tMine(t) && !isCommon(t) && dd(tDate(t), TODAY) > 0; }).map(function (t) { return { when: tDate(t), node: taskRow(t), t: t }; })
+      .concat(dueLater.map(function (x) { return { when: x.when, node: dueItem(x) }; }))
+      .sort(function (x, y) { return x.when - y.when || (x.t && y.t ? taskCmp(x.t, y.t) : 0); });
+    if (later.length) out.append(section("Дальше по плану", later.length, limited(later.map(function (x) { return x.node; }), 6)));
     if (silent.length) out.append(section("Молчат больше недели", silent.length, limited(silent.map(function (x) {
       return aItem(x.a, days(x.n), "", (x.a.status === "Написал" ? "ответа нет" : "диалог затух") + (x.a.label ? " · " + x.a.label : ""));
     }), 5)));
@@ -1147,7 +1153,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (debt.length) out.append(section("Долг по трекам", debt.length, limited(debt.map(function (a) {
       return aItem(a, a.debt + " " + plural(+a.debt || 0, "трек", "трека", "треков"), "", (a.label || "лейбл не указан") + (a.tag ? " · " + a.tag : ""));
     }), 8)));
-    if (!total && !silent.length && !debt.length && !finds.length) out.append(el("div", { "class": "empty", text: "Ничего не горит." }));
+    if (!total && !later.length && !silent.length && !debt.length && !finds.length) out.append(el("div", { "class": "empty", text: "Ничего не горит." }));
     view.replaceChildren(out);
   }
 
