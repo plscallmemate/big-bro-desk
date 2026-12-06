@@ -82,7 +82,17 @@ def pick_release(res):
     a = max(cands, key=when)
     d = str(a.get("releaseDate") or "")[:10]  # 2026-11-07
     date = ".".join(reversed(d.split("-"))) if len(d) == 10 else str(a.get("year") or "")
-    return {"id": a["id"], "title": a.get("title") or "", "date": date, "likes": a.get("likesCount")}
+    return {"id": a["id"], "title": a.get("title") or "", "date": date, "likes": a.get("likesCount"), "label": labels_of(a)}
+
+
+def labels_of(album):
+    """Лейбл(ы) релиза строкой: «Warner, Atlantic». В ответах Яндекса labels бывает списком строк или объектов."""
+    out = []
+    for l in (album or {}).get("labels") or []:
+        name = l.get("name") if isinstance(l, dict) else l
+        if name and str(name) not in out:
+            out.append(str(name))
+    return ", ".join(out)
 
 
 def pick_upcoming(res):
@@ -232,6 +242,7 @@ def main():
     t = webapp(cfg, params={"action": "targets", "secret": cfg["secret"]})
     ids, need_photo, big_photo = t.get("ids", []), set(t.get("needPhoto", [])), set(t.get("bigPhoto", []))
     signed = set(t.get("signed", []))   # по подписанным собираем ещё и все релизы
+    need_label = set(t.get("needLabel", []))   # в «Поиске» пустой «Ласт дроп дист» — узнаём лейбл последнего релиза
     if not ids:
         sys.exit("В таблице нет ни одной ссылки вида music.yandex.ru/artist/число.")
     print("Артистов: %d, фото нужно: %d" % (len(ids), len(need_photo)))
@@ -244,10 +255,17 @@ def main():
         else:
             cover = b.pop("cover")
             rel = b.get("release")
-            if rel and rel.get("likes") is None:   # в brief-info лайков альбома может не быть, спрашиваем отдельно
+            # в brief-info у релиза может не быть лайков или лейбла — тогда спрашиваем сам альбом
+            if rel and (rel.get("likes") is None or (aid in need_label and not rel.get("label"))):
                 try:
                     alb = ym_get(YM_ALBUM.format(id=rel["id"]))
-                    rel["likes"] = ((alb or {}).get("result") or [{}])[0].get("likesCount")
+                    full = (alb or {}).get("result") or {}
+                    if isinstance(full, list):
+                        full = full[0] if full else {}
+                    if rel.get("likes") is None:
+                        rel["likes"] = full.get("likesCount")
+                    if not rel.get("label"):
+                        rel["label"] = labels_of(full)
                 except Exception:
                     pass
             if rel is None:

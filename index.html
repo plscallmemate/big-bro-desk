@@ -1196,9 +1196,9 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
       else { newOwn.hidden = true; nf.finder = ownSel.value; }
     });
     if (!ME.admin) nf.finder = ME.name;
-    box.append(field("name", "Имя артиста *"), ME.admin ? ownSel : null, ME.admin ? newOwn : null, field("drop", "Ласт дроп дист (лейбл)"), field("ym", "Ссылка на Яндекс Музыку"),
+    box.append(field("name", "Имя артиста *"), ME.admin ? ownSel : null, ME.admin ? newOwn : null, field("ym", "Ссылка на Яндекс Музыку"),
+      el("p", { "class": "fhint", text: "По ссылке сами подтянутся слушатели, лайки, дельта за месяц и лейбл последнего релиза (при следующей синхронизации с Яндексом)." }),
       el("div", { "class": "line" }, field("ig", "Инст"), field("tt", "ТТ"), field("tg", "ТГ")),
-      el("div", { "class": "line" }, field("listeners", "Слушатели", "numeric"), field("likes", "Лайки", "numeric"), field("delta", "Дельта за месяц (+/−)")),
       field("comment", "Коммент"),
       el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: "Добавить в Поиск", onclick: submit }),
         el("button", { "class": "btn", type: "button", text: "Отмена", onclick: function () { sf.add = false; route(); } })));
