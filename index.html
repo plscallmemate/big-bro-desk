@@ -332,7 +332,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
 /* компьютер: узкая полоска с иконками слева, при наведении выезжает меню с подписями поверх контента */
 @media (min-width: 960px) {
   body { padding-left: 104px; padding-right: 32px; padding-bottom: 48px; }
-  .wrap { max-width: 1320px; }
+  .wrap { max-width: 1600px; }
   nav.bar { top: 0; right: auto; width: 72px; padding: 84px 10px 20px; border-right: 1px solid var(--line); background: var(--surface); pointer-events: auto; overflow: hidden; transition: width .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s; }
   nav.bar:hover, nav.bar:has(button:focus-visible) { width: 228px; box-shadow: 16px 0 40px rgba(0, 0, 0, .45); }
   nav.bar .in { display: flex; flex-direction: column; gap: 4px; max-width: none; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
@@ -346,13 +346,17 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   nav.bar:hover .lb, nav.bar:has(button:focus-visible) .lb { opacity: 1; }
   nav.bar .n { left: 32px; top: 4px; }
   nav.bar:hover .n, nav.bar:has(button:focus-visible) .n { position: static; margin-left: auto; }
-  #view { max-width: 880px; }
+  #view { max-width: none; }
+  #view .tform, #view .tools, #view .search { max-width: 760px; }
+  /* списки на широком экране в несколько колонок, чтобы не тянулись на всю ширину */
+  #panes:not(.split) #view .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
+  #panes:not(.split) #view .list > * { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
   #panes.split { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
   #panes.split #side { display: block; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
   #panes.split #view { max-width: none; }
   #side .item.cur { background: var(--surface2); box-shadow: inset 3px 0 0 var(--accent); }
   #side .tile.cur { outline: 3px solid var(--accent); outline-offset: -3px; }
-  .rgrid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .rgrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .toast { bottom: 32px; }
   .swipe-back { display: none; }
 }
