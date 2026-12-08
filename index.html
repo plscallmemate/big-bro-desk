@@ -357,6 +357,14 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   #side .item.cur { background: var(--surface2); box-shadow: inset 3px 0 0 var(--accent); }
   #side .tile.cur { outline: 3px solid var(--accent); outline-offset: -3px; }
   .rgrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  /* левая колонка при открытой карточке: компактно, без кнопок добавления */
+  #side .rgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #side .tile { border-radius: 12px; }
+  #side .tile .cap { padding: 18px 7px 6px; }
+  #side .tile .nm { font-size: 12px; -webkit-line-clamp: 1; }
+  #side .tile .ls, #side .tile .own { display: none; }
+  #side .tile .ph { font-size: 28px; }
+  #side .actions, #side .newbtn, #side .tform, #side .hello { display: none; }
   .toast { bottom: 32px; }
   .swipe-back { display: none; }
 }
@@ -1067,7 +1075,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function taskSeg() {
     var nc = rowsT.filter(function (t) { return !t.done && isCommon(t); }).length;
     return el("div", { "class": "seg" }, [["my", "Мои"], ["common", "Общие" + (nc ? " · " + nc : "")]].map(function (o) {
-      return el("button", { type: "button", "aria-pressed": todayScope === o[0] ? "true" : "false", text: o[1], onclick: function () { todayScope = o[0]; renderToday(); } });
+      return el("button", { type: "button", "aria-pressed": todayScope === o[0] ? "true" : "false", text: o[1], onclick: function () { todayScope = o[0]; redraw(); } });
     }));
   }
   function renderCommon() {
@@ -1198,7 +1206,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       listHost.append(box);
     }
     search.addEventListener("input", function () { filter.q = search.value; draw(); });
-    var ownBox = ownChips(function () { renderArtists(); });
+    var ownBox = ownChips(redraw);
     { wrap.append(newArtistBtn("funnel")); if (naf.open === "funnel") wrap.append(newArtistForm("funnel")); }
     wrap.append(el("div", { "class": "tools" }, search, ownBox, chips), listHost);
     view.replaceChildren(wrap); draw();
@@ -1332,10 +1340,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       }), 40));
     }
     search.addEventListener("input", function () { sf.q = search.value; draw(); });
-    var addBtn = el("button", { "class": "btn primary", type: "button", text: sf.add ? "Закрыть форму" : "+ Добавить артиста", onclick: function () { sf.add = !sf.add; renderSearch(); } });
+    var addBtn = el("button", { "class": "btn primary", type: "button", text: sf.add ? "Закрыть форму" : "+ Добавить артиста", onclick: function () { sf.add = !sf.add; redraw(); } });
     wrap.append(el("div", { "class": "actions", style: "margin-top:0" }, addBtn));
     if (sf.add) wrap.append(addFindForm());
-    wrap.append(el("div", { "class": "tools" }, search, ME.admin ? ownChips(function () { renderSearch(); }) : null, chips), listHost);
+    wrap.append(el("div", { "class": "tools" }, search, ME.admin ? ownChips(redraw) : null, chips), listHost);
     view.replaceChildren(wrap); draw();
   }
 
@@ -1413,10 +1421,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var ev = newsKind === "all" ? evAll : evAll.filter(function (e) { return newsKindOf(e) === newsKind; });
     var out = el("div");
     out.append(el("div", { "class": "seg" }, [["all", "Все артисты"], ["my", "Мои"]].map(function (o) {
-      return el("button", { type: "button", "aria-pressed": newsScope === o[0] ? "true" : "false", text: o[1], onclick: function () { newsScope = o[0]; renderNews(); } });
+      return el("button", { type: "button", "aria-pressed": newsScope === o[0] ? "true" : "false", text: o[1], onclick: function () { newsScope = o[0]; redraw(); } });
     })));
     out.append(el("div", { "class": "chips" }, NEWS_KINDS.map(function (o) {
-      return el("button", { "class": "chip", type: "button", "aria-pressed": newsKind === o[0] ? "true" : "false", text: o[1] + (cnt[o[0]] ? " · " + cnt[o[0]] : ""), onclick: function () { newsKind = o[0]; renderNews(); } });
+      return el("button", { "class": "chip", type: "button", "aria-pressed": newsKind === o[0] ? "true" : "false", text: o[1] + (cnt[o[0]] ? " · " + cnt[o[0]] : ""), onclick: function () { newsKind = o[0]; redraw(); } });
     })));
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры придуманы, чтобы показать ленту." })));
     out.append(el("div", { "class": "hello" }, el("h2", { text: ev.length ? "Что нового у артистов" : "Новостей нет" }),
@@ -1497,7 +1505,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     mine = mine.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });   // по слушателям, у кого данных нет, в конце
     var out = el("div");
     out.append(el("div", { "class": "seg" }, [["all", "Весь ростер"], ["my", "Мои"], ["rel", "Релизы"]].map(function (o) {
-      return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; renderMine(); } });
+      return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; redraw(); } });
     })));
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
     { out.append(newArtistBtn("roster")); if (naf.open === "roster") out.append(newArtistForm("roster")); }
@@ -2372,6 +2380,18 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   }
   function onDesk() { if (loaded) route(); }
   if (DESK.addEventListener) DESK.addEventListener("change", onDesk); else if (DESK.addListener) DESK.addListener(onDesk);
+  function drawSide() {   // компьютер: слева список раздела, справа карточка
+    var h = location.hash.slice(1), ma = h.match(/^(?:artist|rels)-(\d+)$/), mf = h.match(/^find-(\d+)$/);
+    var st = sideEl.scrollTop;
+    view = sideEl; try { renderTab(lastTab); } finally { view = mainView; }
+    sideEl.scrollTop = st;
+    var cur = ma ? rowsA[+ma[1]] : mf ? rowsS[+mf[1]] : null, nm = cur && String(cur.name || "").trim();
+    if (nm) sideEl.querySelectorAll(".item, .tile").forEach(function (n) {   // подсветить, чья карточка открыта
+      var t = n.querySelector(".nm, .tn, b"); if (t && t.textContent.trim() === nm) n.classList.add("cur");
+    });
+  }
+  // переключатели внутри списка (Мои/Весь ростер, фильтры): при открытой карточке перерисовать только левую колонку
+  function redraw() { if (panes.classList.contains("split")) drawSide(); else renderTab(lastTab); }
   function route() {
     var h = location.hash.slice(1) || "today", ma = h.match(/^artist-(\d+)$/), mf = h.match(/^find-(\d+)$/), mr = h.match(/^rels-(\d+)$/);
     if (mr) ma = mf = null;
@@ -2387,15 +2407,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (!loaded) { skeleton(); return; }
     var y = window.scrollY, isCard = !!(ma || mf || mr), split = isCard && DESK.matches;
     panes.classList.toggle("split", split);
-    if (split) {   // компьютер: слева список раздела, справа карточка
-      var st = sideEl.scrollTop;
-      view = sideEl; try { renderTab(tab); } finally { view = mainView; }
-      sideEl.scrollTop = st;
-      var cur = ma || mr ? rowsA[+(ma || mr)[1]] : rowsS[+mf[1]], nm = cur && String(cur.name || "").trim();
-      if (nm) sideEl.querySelectorAll(".item, .tile").forEach(function (n) {   // подсветить, чья карточка открыта
-        var t = n.querySelector(".nm, .tn, b"); if (t && t.textContent.trim() === nm) n.classList.add("cur");
-      });
-    } else sideEl.replaceChildren();
+    if (split) drawSide(); else sideEl.replaceChildren();
     if (mr) renderReleases(+mr[1]);
     else if (ma) renderCard(+ma[1]);
     else if (mf) renderFind(+mf[1]);
