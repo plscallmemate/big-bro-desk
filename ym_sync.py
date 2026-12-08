@@ -148,7 +148,7 @@ def fetch_discography(artist_id):
         d = str(a.get("releaseDate") or "")[:10]
         date = ".".join(reversed(d.split("-"))) if len(d) == 10 else str(a.get("year") or "")
         out.append({"id": a["id"], "title": a.get("title") or "", "type": a.get("type") or "album",
-                    "date": date, "likes": a.get("likesCount"), "tracks": a.get("trackCount")})
+                    "date": date, "likes": a.get("likesCount"), "tracks": a.get("trackCount"), "label": labels_of(a)})
     return out
 
 

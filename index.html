@@ -199,6 +199,7 @@ textarea.note:focus { outline: none; border-color: var(--accent-t); }
 .big { font-family: var(--font-head); font-size: 26px; font-weight: 400; letter-spacing: -0.05em; line-height: 1.1; }
 .small { font-size: 12px; color: var(--muted); }
 .up { color: var(--c-meet); } .down { color: var(--bad); }
+.topbtns { display: flex; gap: 8px; align-items: center; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
 .seg button { background: none; border: 0; padding: 6px 13px; font-size: 13px; color: var(--muted); transition: background .2s, color .2s; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -379,7 +380,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       <div class="brandrow"><div class="logo" role="img" aria-label="Big Bro Rec"></div><h1 class="brand">Big Bro Desk</h1></div>
       <p class="sub" id="datestr"></p>
     </div>
-    <button class="ghost" id="refresh" type="button">Обновить</button>
+    <div class="topbtns"><button class="ghost" id="teamBtn" type="button" hidden>Команда</button><button class="ghost" id="refresh" type="button">Обновить</button></div>
   </header>
   <div id="notice"></div>
   <div id="panes"><aside id="side" aria-label="Список"></aside><main id="view"></main></div>
@@ -1348,6 +1349,20 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   }
 
   var mineScope = null;   // "my" | "all"
+  // как часто дропает: по листу «Релизы» (дискография подписанных из Яндекса)
+  var dropF = "all";
+  var DROPF = [["all", "Все", ""], ["often", "Дропают часто", "3+ релиза за последние полгода"], ["rare", "Редко", "1–2 релиза за полгода"], ["gone", "Перестали", "последний релиз вышел на другом лейбле или полгода ничего не было"]];
+  var OUR_LABEL = /big\s*bro/i;   // как наш лейбл называется в Яндекс Музыке: «Big Bro Rec»
+  // считаем только релизы у нас (если лейбл релиза известен); последний релиз на чужом лейбле = ушёл дропаться к другим
+  function dropInfo(a) {
+    var rs = (RELS && RELS[key(a.name)] || []).filter(function (r) { return r.d && dd(TODAY, r.d) >= 0; })   // пресейвы и будущие не считаем
+      .sort(function (x, y) { return y.d - x.d; });
+    if (!rs.length) return { n6: 0, last: null, cls: "none" };
+    var ours = function (r) { return !r.lb || OUR_LABEL.test(r.lb); };
+    var top = rs[0], away = top.lb && !OUR_LABEL.test(top.lb) ? top.lb : "";
+    var n6 = rs.filter(function (r) { return ours(r) && dd(TODAY, r.d) <= 182; }).length;
+    return { n6: n6, last: dd(TODAY, top.d), away: away, cls: away ? "gone" : n6 >= 3 ? "often" : n6 >= 1 ? "rare" : "gone" };
+  }
   // ---------- новости по подписанным артистам: всё считается из Metrics (снимки ym_sync.py) ----------
   var NEWS_DAYS = 14, NEWS_UP = 15, NEWS_MIN = 300, NEWS_REL_DAYS = 30;   // окно ленты, порог роста/просадки за неделю (% и минимум слушателей), свежесть релиза
   var MILES = [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 2e6, 5e6];
@@ -1503,17 +1518,25 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var scope = mineScope, mine = scope === "my" ? signed.filter(isMine) : signed;
     function curL(a) { var pts = MET[a.name]; return live && pts && pts.length ? pts[pts.length - 1].l : live ? -1 : (function () { var s = demoSeries(a.name, 60); return s[s.length - 1]; })(); }
     mine = mine.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });   // по слушателям, у кого данных нет, в конце
+    if (!RELS && mineScope !== "rel") loadReleases().then(function () { if (lastTab === "mine" && mineScope !== "rel") redraw(); }, function () {});
+    var dcnt = { all: mine.length, often: 0, rare: 0, gone: 0 };
+    mine.forEach(function (a) { var c = dropInfo(a).cls; if (dcnt[c] != null) dcnt[c]++; });
+    if (dropF !== "all") mine = mine.filter(function (a) { return dropInfo(a).cls === dropF; });
     var out = el("div");
     out.append(el("div", { "class": "seg" }, [["all", "Весь ростер"], ["my", "Мои"], ["rel", "Релизы"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; redraw(); } });
     })));
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
+    out.append(el("div", { "class": "chips" }, DROPF.map(function (o) {
+      return el("button", { "class": "chip", type: "button", "aria-pressed": dropF === o[0] ? "true" : "false", title: o[2], text: o[1] + (RELS && dcnt[o[0]] ? " · " + dcnt[o[0]] : ""), onclick: function () { dropF = o[0]; redraw(); } });
+    })));
+    if (dropF !== "all" && !RELS) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю релизы из таблицы…" })));
     { out.append(newArtistBtn("roster")); if (naf.open === "roster") out.append(newArtistForm("roster")); }
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
     else if (metState === "loading" && !Object.keys(MET).length) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю цифры из Яндекса…" })));
     else if (metState === "fail") out.append(metFailBanner());
     else if (mine.length && !mine.some(function (a) { return MET[a.name] && MET[a.name].length; })) out.append(el("div", { "class": "banner demo" }, el("div", { text: "В Metrics пока нет цифр по этим артистам. Нужен запуск ym_sync.py." })));
-    if (!mine.length) { out.append(el("div", { "class": "empty", text: scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); if (IS_WEB && ME.admin && mcpH) { out.append(inviteBlock()); out.append(notifyBlock()); } view.replaceChildren(out); return; }
+    if (!mine.length) { out.append(el("div", { "class": "empty", text: dropF !== "all" ? (RELS ? "Под этот фильтр никто не попал." : "Подгружаю релизы…") : scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); view.replaceChildren(out); return; }
     var box = el("div", { "class": "rgrid" });
     mine.forEach(function (a) {
       var tile = el("button", { "class": "tile", type: "button", "aria-label": a.name, onclick: function () { openArtist(a); } });
@@ -1531,11 +1554,20 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       var ls;
       if (!live) { var s = demoSeries(a.name, 60); ls = kfmt(s[s.length - 1]) + " слуш."; }
       else { var pts = MET[a.name]; ls = pts && pts.length ? kfmt(pts[pts.length - 1].l) + " слуш." : metState === "loading" ? "…" : metState === "fail" ? "—" : "нет данных"; }
+      if (dropF !== "all" && RELS) { var di = dropInfo(a); ls += di.away ? " · ушёл на " + di.away : di.n6 ? " · " + di.n6 + " за полгода" : di.last != null ? " · релиз " + days(di.last) + " назад" : ""; }
       tile.append(el("span", { "class": "cap" }, el("span", { "class": "nm", text: a.name }), el("span", { "class": "ls", text: ls })));
       box.append(tile);
     });
     out.append(section(scope === "my" ? "Мои артисты" : "Весь ростер", mine.length, box));
-    if (IS_WEB && ME.admin && mcpH) { out.append(inviteBlock()); out.append(notifyBlock()); }
+    view.replaceChildren(out);
+  }
+  // admin: доступы и дайджест, отдельной страницей по кнопке «Команда» в шапке
+  function renderTeam() {
+    var out = el("div");
+    out.append(el("button", { "class": "back", type: "button", text: "← Назад", onclick: function () { history.length > 1 ? history.back() : (location.hash = "mine"); } }));
+    out.append(el("div", { "class": "hello" }, el("h2", { text: "Команда" }), el("p", { text: "Ссылки для доступа к аппке и уведомления в боте." })));
+    if (IS_WEB && ME.admin && mcpH) out.append(inviteBlock(), notifyBlock());
+    else out.append(el("div", { "class": "empty", text: "Раздаёт доступ только админ, и только из Telegram." }));
     view.replaceChildren(out);
   }
 
@@ -1636,10 +1668,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function parseReleases(vals) {
     var out = {}; if (!vals || vals.length < 2) return out;
     var h = vals[0].map(function (x) { return String(x).trim(); }), c = function (n) { return h.indexOf(n); };
-    var cn = c("Артист"), ct = c("Название"), cty = c("Тип"), cd = c("Дата"), ck = c("Лайки"), ctr = c("Треков");
+    var cn = c("Артист"), ct = c("Название"), cty = c("Тип"), cd = c("Дата"), ck = c("Лайки"), ctr = c("Треков"), clb = c("Лейбл");
     vals.slice(1).forEach(function (r) {
       var nm = String(r[cn] || "").trim(); if (!nm) return;
-      (out[key(nm)] = out[key(nm)] || []).push({ t: String(r[ct] || "").trim(), type: String(r[cty] || "").trim(), ds: String(r[cd] || "").trim(), d: pd(r[cd]), k: pnum(r[ck]), tr: pnum(r[ctr]) });
+      (out[key(nm)] = out[key(nm)] || []).push({ t: String(r[ct] || "").trim(), type: String(r[cty] || "").trim(), ds: String(r[cd] || "").trim(), d: pd(r[cd]), k: pnum(r[ck]), tr: pnum(r[ctr]), lb: clb >= 0 ? String(r[clb] || "").trim() : "" });
     });
     return out;
   }
@@ -1648,7 +1680,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (!live) { RELS = parseReleases([["Артист", "Название", "Тип", "Дата", "Лайки", "Треков"],
       ["skibaxter", "Холодный дом", "альбом", "14.11.2026", "4 210", "11"], ["skibaxter", "Не звони", "сингл", "02.10.2026", "1 875", "1"],
       ["skibaxter", "Окна", "сингл", "21.08.2026", "2 940", "1"], ["skibaxter", "Ночные", "EP", "03.03.2026", "980", "5"], ["skibaxter", "Первый", "сингл", "12.11.2025", "312", "1"]]); return Promise.resolve(RELS); }
-    if (!RELS_P) RELS_P = readRange("Релизы!A1:H5000").then(function (v) { RELS = parseReleases(v); return RELS; }, function (e) { RELS_P = null; throw e; });
+    if (!RELS_P) RELS_P = readRange("Релизы!A1:I5000").then(function (v) { RELS = parseReleases(v); return RELS; }, function (e) { RELS_P = null; throw e; });
     return RELS_P;
   }
   function renderReleases(i) {
@@ -2374,6 +2406,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (tab === "artists") renderArtists();
     else if (tab === "search") renderSearch();
     else if (tab === "tasks") renderTasks();
+    else if (tab === "team") renderTeam();
     else if (tab === "mine") renderMine();
     else if (tab === "news") renderNews();
     else renderToday();
@@ -2395,15 +2428,16 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function route() {
     var h = location.hash.slice(1) || "today", ma = h.match(/^artist-(\d+)$/), mf = h.match(/^find-(\d+)$/), mr = h.match(/^rels-(\d+)$/);
     if (mr) ma = mf = null;
-    var tab = ma || mf || mr ? lastTab : (TABS.indexOf(h) >= 0 || h === "tasks" ? h : "today");
+    var tab = ma || mf || mr ? lastTab : (TABS.indexOf(h) >= 0 || h === "tasks" || h === "team" ? h : "today");
     if (!ma && !mf && !mr) { if (tab !== lastTab) naf.open = ""; lastTab = tab; }   // форма добавления закрывается при переходе в другой раздел
-    var navTab = tab === "tasks" ? "today" : tab;   // «Новая задача» живёт внутри вкладки «Задачи»
+    var navTab = tab === "tasks" ? "today" : tab === "team" ? "mine" : tab;   // «Новая задача» живёт внутри вкладки «Задачи»
     TABS.forEach(function (t) {
       var b = document.getElementById("tab-" + t);
       if (t === navTab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     document.getElementById("ind").style.transform = "translateX(" + TABS.indexOf(navTab) * 100 + "%)";
     updateBusy();
+    document.getElementById("teamBtn").hidden = !(IS_WEB && ME.admin && mcpH);
     if (!loaded) { skeleton(); return; }
     var y = window.scrollY, isCard = !!(ma || mf || mr), split = isCard && DESK.matches;
     panes.classList.toggle("split", split);
@@ -2486,6 +2520,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   })();
   window.addEventListener("hashchange", function () { route(); if (!/^(artist|find)-/.test(location.hash.slice(1))) window.scrollTo(0, 0); });
   document.getElementById("refresh").addEventListener("click", load);
+  document.getElementById("teamBtn").addEventListener("click", function () { location.hash = "team"; });
   // свайп вправо от левого края = «← К списку» (как на iOS). Работает, только если на экране есть кнопка «назад».
   (function () {
     var sx = 0, sy = 0, t0 = 0, on = false;
