@@ -1352,7 +1352,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   // как часто дропает: по листу «Релизы» (дискография подписанных из Яндекса)
   var dropF = "all";
   var DROPF = [["all", "Все", ""], ["often", "Дропают часто", "3+ релиза за последние полгода"], ["rare", "Редко", "1–2 релиза за полгода"], ["gone", "Перестали", "последний релиз вышел на другом лейбле или полгода ничего не было"]];
-  var OUR_LABEL = /big\s*bro/i;   // как наш лейбл называется в Яндекс Музыке: «Big Bro Rec»
+  var OUR_LABEL = /big\s*bro|^(nightmortan|para\$ite)$/i;   // наши лейблы в Яндекс Музыке: «Big Bro Rec», а также «nightmortan» (deathmarried) и «para$ite»: наш копирайт под другим именем
   // считаем только релизы у нас (если лейбл релиза известен); последний релиз на чужом лейбле = ушёл дропаться к другим
   function dropInfo(a) {
     var rs = (RELS && RELS[key(a.name)] || []).filter(function (r) { return r.d && dd(TODAY, r.d) >= 0; })   // пресейвы и будущие не считаем
