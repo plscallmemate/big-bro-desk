@@ -199,6 +199,8 @@ textarea.note:focus { outline: none; border-color: var(--accent-t); }
 .big { font-family: var(--font-head); font-size: 26px; font-weight: 400; letter-spacing: -0.05em; line-height: 1.1; }
 .small { font-size: 12px; color: var(--muted); }
 .up { color: var(--c-meet); } .down { color: var(--bad); }
+.lblinks { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; }
+.lblink { color: var(--accent-t); text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; margin: -4px 0; }
 .topbtns { display: flex; gap: 8px; align-items: center; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
 .seg button { background: none; border: 0; padding: 6px 13px; font-size: 13px; color: var(--muted); transition: background .2s, color .2s; }
@@ -986,7 +988,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return readRange(TAB_A + "!A1:AE300").then(function (valsA) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
         return Promise.all([pS, pT, pL, pM]).then(function (r) {
-          var s = r[0], tt = r[1]; fresh = true; RELS = null; RELS_P = null;
+          var s = r[0], tt = r[1]; fresh = true; RELS = null; RELS_P = null; LABELS_P = null;
           if (r[3]) { MET = {}; metState = "ok"; } else metState = Object.keys(MET).length ? "ok" : "fail";   // не загрузились — оставляем прошлые цифры
           applyLists(r[2], r[3]);
           setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
@@ -1659,6 +1661,28 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
 
   function fact(label, content, wide) { return el("div", { "class": "fact" + (wide ? " wide" : "") }, el("span", { "class": "k", text: label }), content); }
   function linkBtn(href, text, primary) { return el("a", { "class": "btn" + (primary ? " primary" : ""), href: href, target: "_blank", rel: "noopener noreferrer", text: text }); }
+  // лейбл ссылкой на его страницу в Яндекс Музыке: id лежат в листе «Лейблы» (пишет синк). Нет id — ведём в поиск Яндекса
+  var LABELS_P = null;
+  function loadLabels() {
+    if (!live) return Promise.resolve({});
+    if (!LABELS_P) LABELS_P = readRange("Лейблы!A1:B5000").then(function (v) {
+      var m = {}; (v || []).slice(1).forEach(function (r) { if (/^\d+$/.test(String(r[1] || ""))) m[key(r[0])] = String(r[1]); }); return m;
+    }, function () { return {}; });   // листа ещё нет или не прочитался: останутся ссылки на поиск
+    return LABELS_P;
+  }
+  function labelLinks(str) {
+    var box = el("span", { "class": "lblinks" });
+    function link(name, id) {
+      var url = id ? "https://music.yandex.ru/label/" + id : "https://music.yandex.ru/search?text=" + encodeURIComponent(name.replace(/\(.*?\)/g, "").trim() || name);
+      return el("a", { "class": "lblink", href: url, target: "_blank", rel: "noopener noreferrer", title: id ? "Страница лейбла в Яндекс Музыке" : "Найти лейбл в Яндекс Музыке", text: name + " ↗" });
+    }
+    function draw(m) {
+      var full = String(str).trim(), names = m[key(full)] ? [full] : full.split(/\s*,\s*/).filter(Boolean);   // «Warner, Atlantic» — два лейбла
+      box.replaceChildren.apply(box, names.map(function (n) { return link(n, m[key(n)]); }));
+    }
+    draw({}); loadLabels().then(draw);
+    return box;
+  }
   function copyBtn(text, label) {
     return el("button", { "class": "btn", type: "button", text: label, onclick: function (e) { var b = e.currentTarget; try { navigator.clipboard.writeText(text).then(function () { b.textContent = "Скопировано"; }, function () {}); } catch (err) {} } });
   }
@@ -1728,7 +1752,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var head = el("div", { "class": "cardhead" }, avatar(a.name, true), el("h2", { text: a.name }));
     var meta = el("div", { "class": "meta" }, pill(a.status));
     if (a.resp) meta.append(el("span", { text: "ведёт: " + a.resp }));
-    if (a.label && a.status !== "Подписан") meta.append(el("span", { text: a.label }));
+    if (a.label && a.status !== "Подписан") meta.append(labelLinks(a.label));
     if (a.tag && a.status !== "Подписан") meta.append(el("span", { text: "· " + a.tag }));
     head.append(meta); out.append(head);
     var chs = chatState(a);
@@ -2352,7 +2376,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var d = pd(c.date); if (d) meta.append(el("span", { text: "найден " + fmtFull(d) }));
     if (c.finder) meta.append(el("span", { text: "· нашёл: " + c.finder }));
     if (c.found) meta.append(el("span", { text: "· " + c.found }));
-    if (c.drop) meta.append(el("span", { text: "· " + c.drop }));
+    if (c.drop) meta.append(el("span", { text: "·" }), labelLinks(c.drop));
     if (c.decision) meta.append(el("span", { "class": "pill s-" + (c.decision === "Пишем" ? "signed" : c.decision === "Смотрю" ? "dialog" : "none"), text: c.decision }));
     head.append(meta); out.append(head);
 

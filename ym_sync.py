@@ -105,11 +105,16 @@ def pick_release(res):
     return {"id": a["id"], "title": a.get("title") or "", "date": date, "likes": a.get("likesCount"), "label": labels_of(a)}
 
 
+LABEL_IDS = {}   # название лейбла → id в Яндексе: для ссылки music.yandex.ru/label/<id> в аппке
+
+
 def labels_of(album):
     """Лейбл(ы) релиза строкой: «Warner, Atlantic». В ответах Яндекса labels бывает списком строк или объектов."""
     out = []
     for l in (album or {}).get("labels") or []:
         name = l.get("name") if isinstance(l, dict) else l
+        if isinstance(l, dict) and name and str(l.get("id") or "").isdigit():
+            LABEL_IDS[str(name)] = str(l["id"])
         if name and str(name) not in out:
             out.append(str(name))
     return ", ".join(out)
@@ -321,7 +326,10 @@ def main():
     for i in range(0, len(items), CH):
         part = dict(items[i:i + CH])
         print("  пачка %d–%d из %d" % (i + 1, i + len(part), len(items)))
-        out = webapp(cfg, body={"secret": cfg["secret"], "briefs": part})
+        body = {"secret": cfg["secret"], "briefs": part}
+        if i == 0 and LABEL_IDS:
+            body["labels"] = LABEL_IDS
+        out = webapp(cfg, body=body)
         if out.get("log"):
             print(out["log"])
     if no_release:
