@@ -56,12 +56,14 @@ body {
   background-image: radial-gradient(760px 380px at 85% -120px, var(--glow), transparent 70%);
   background-repeat: no-repeat;
   color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45;
-  padding-block: 0 120px;
+  padding-block: var(--stop) 120px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   font-variant-numeric: tabular-nums;
 }
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+/* верхний отступ: вырез экрана, а в полноэкранном режиме Telegram ещё и его кнопки «Закрыть» и «⋯» поверх аппа */
+:root { --sbot: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); --stop: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--stop); z-index: 10; background: var(--bg); }
 body::after {
   content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .05;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
@@ -91,13 +93,14 @@ button:disabled { opacity: .55; cursor: default; }
 #view.in-tab .item, #view.in-card .item { animation: rise .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 32ms); }
 
 header.top {
-  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: transparent;
+  position: sticky; top: var(--stop); z-index: 5; background: transparent;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 16px 0 12px;
 }
 header.top.stuck { background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); }   /* прозрачная шапка наверху, при прокрутке сплошная на всю ширину: без полос по бокам */
 .brandrow { display: flex; align-items: center; gap: 10px; }
 .brand { font-family: var(--font-head); font-weight: 400; font-size: 19px; letter-spacing: -0.045em; text-transform: uppercase; margin: 0; }
 .sub { color: var(--muted); font-size: 13px; margin: 3px 0 0; }
+body.saving #datestr::after { content: " · сохраняю…"; color: var(--accent-t); }
 .logo { width: 36px; height: 36px; flex: none; background: var(--ink); -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
 @keyframes spin { to { transform: rotate(360deg); } }
 body.busy .logo { animation: spin 1.1s linear infinite; }
@@ -162,6 +165,23 @@ body.busy .logo { animation: spin 1.1s linear infinite; }
 .search { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); transition: border-color .2s, box-shadow .2s; }
 .search:focus { outline: none; border-color: var(--accent-t); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-t) 22%, transparent); }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.segrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.segrow .seg { margin: 0; min-width: 0; }
+.segrow .fbtn { flex: none; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.fpanel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin: 10px 0 4px; }
+.fpanel h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.fpanel .chips + h4 { margin-top: 14px; }
+.fpanel .hint { margin: 10px 0 0; }
+.fpanel .btn { margin-top: 10px; }
+.fseg { display: flex; width: 100%; margin: 0; }
+.fseg button { flex: 1 1 auto; padding: 7px 6px; }
+.fpanel .fh2 { margin-top: 16px; }
+.fsels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; align-items: end; }
+.fsels.one { grid-template-columns: 1fr; }
+.fsel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fsel span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.fsel select { width: 100%; min-width: 0; background: var(--surface2, var(--bg)); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; font: inherit; font-size: 14px; }
 .chip { flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; font-size: 13px; color: var(--muted); transition: transform .12s, background .2s, color .2s; }
 .chip:active { transform: scale(.94); }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -217,7 +237,7 @@ textarea.note:focus { outline: none; border-color: var(--accent-t); }
 .spark { width: 84px; height: 28px; display: block; }
 .spark .ln { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s ease-out .2s forwards; }
 
-nav.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; pointer-events: none; padding: 0 max(16px, env(safe-area-inset-left, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+nav.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; pointer-events: none; padding: 0 max(16px, env(safe-area-inset-left, 0px)) calc(12px + var(--sbot)) max(16px, env(safe-area-inset-right, 0px)); }
 nav.bar .in { pointer-events: auto; max-width: 520px; margin: 0 auto; position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 12px 34px -12px rgba(0, 0, 0, .5); }
 nav.bar .ind { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 4); border-radius: 17px; background: var(--accent); transition: transform .5s cubic-bezier(.3, 1.35, .5, 1); }
 nav.bar button { position: relative; z-index: 1; background: none; border: 0; padding: 12px 2px; font-weight: 600; color: var(--muted); font-size: 13.5px; transition: color .25s, transform .12s; }
@@ -225,7 +245,7 @@ nav.bar button:active { transform: scale(.93); }
 nav.bar button[aria-current="page"] { color: var(--accent-ink); }
 nav.bar .n { font-weight: 500; margin-left: 3px; font-size: 11.5px; opacity: .75; }
 
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 20; max-width: min(92vw, 480px); background: var(--ink); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-size: 14px; font-weight: 500; box-shadow: 0 10px 34px rgba(0, 0, 0, .35); animation: toastin .3s cubic-bezier(.3, 1.3, .5, 1) both; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + var(--sbot)); z-index: 20; max-width: min(92vw, 480px); background: var(--ink); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-size: 14px; font-weight: 500; box-shadow: 0 10px 34px rgba(0, 0, 0, .35); animation: toastin .3s cubic-bezier(.3, 1.3, .5, 1) both; }
 .toast.bad { background: var(--bad); color: #fff; }
 .burst { position: fixed; z-index: 30; pointer-events: none; width: 0; height: 0; }
 .burst i { position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; animation: fly .8s cubic-bezier(.2, .7, .3, 1) forwards; }
@@ -323,14 +343,14 @@ nav.bar button { font-size: 12.5px; padding: 12px 0; }
 @media (min-width: 640px) { .efields { grid-template-columns: 1fr 1fr; } .ef.wide { grid-column: 1 / -1; } }
 /* нижнее меню: прибито к низу экрана, плотный фон и иконки, чтобы сразу читалось как переключатель разделов */
 nav.bar { padding: 0; }
-nav.bar .in { max-width: none; border-radius: 22px 22px 0 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: var(--surface2); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); padding: 7px max(10px, env(safe-area-inset-left, 0px)) calc(7px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
-nav.bar .ind { top: 7px; bottom: calc(7px + env(safe-area-inset-bottom, 0px)); left: max(10px, env(safe-area-inset-left, 0px)); width: calc((100% - 2 * max(10px, env(safe-area-inset-left, 0px))) / 5); border-radius: 16px; }
+nav.bar .in { max-width: none; border-radius: 22px 22px 0 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: var(--surface2); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); padding: 7px max(10px, env(safe-area-inset-left, 0px)) calc(7px + var(--sbot)) max(10px, env(safe-area-inset-right, 0px)); }
+nav.bar .ind { top: 7px; bottom: calc(7px + var(--sbot)); left: max(10px, env(safe-area-inset-left, 0px)); width: calc((100% - 2 * max(10px, env(safe-area-inset-left, 0px))) / 5); border-radius: 16px; }
 nav.bar button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 7px; font-size: 11.5px; letter-spacing: -0.01em; color: color-mix(in srgb, var(--ink) 72%, transparent); }
 nav.bar .ic { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 nav.bar .n { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 5px; margin: 0; border-radius: 9px; background: var(--bad); color: #fff; font-size: 10.5px; line-height: 17px; font-weight: 700; opacity: 1; }
 nav.bar .n:empty { display: none; }
 nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: var(--accent); }
-.toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.toast { bottom: calc(96px + var(--sbot)); }
 #side { display: none; }
 /* компьютер: узкая полоска с иконками слева, при наведении выезжает меню с подписями поверх контента */
 @media (min-width: 960px) {
@@ -832,8 +852,17 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var TG = window.Telegram && window.Telegram.WebApp, TG_INIT = (TG && TG.initData) || "";
   var INVITE = "";   // код приглашения, введённый руками на экране «Нет доступа» (если ссылка с кодом не открылась)
   try { if (TG) { TG.ready(); TG.expand(); if (TG.disableVerticalSwipes) TG.disableVerticalSwipes(); } } catch (e) {}
+  // телефон: апп на весь экран, без шторки сверху, за которую его сворачивают; закрыть можно кнопкой Telegram
+  try {
+    if (TG && TG.requestFullscreen && /^(ios|android)$/.test(TG.platform || "") && (!TG.isVersionAtLeast || TG.isVersionAtLeast("8.0")) && !TG.isFullscreen) TG.requestFullscreen();
+  } catch (e) {}
   var API = { callTool: function (server, tool, input) {
-    return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(INVITE ? { initData: TG_INIT, tool: tool, input: input, invite: INVITE } : { initData: TG_INIT, tool: tool, input: input }) })
+    var body = JSON.stringify(INVITE ? { initData: TG_INIT, tool: tool, input: input, invite: INVITE } : { initData: TG_INIT, tool: tool, input: input });
+    // запись не должна теряться, если апп закрыли сразу после нажатия: keepalive доводит запрос до сервера
+    var opt = { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body };
+    if ((tool === "save_fields" || tool === "update_values") && body.length < 60000) opt.keepalive = true;
+    // если webview не умеет keepalive (старые версии), повторяем обычным запросом
+    return fetch(API_URL, opt).catch(function (e) { if (!opt.keepalive) throw e; delete opt.keepalive; return fetch(API_URL, opt); })
       .then(function (r) { return r.text(); }, function () { throw { code: "network", message: "нет связи" }; })
       .then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { throw { code: "api", message: "сервер ответил не так, как ждали" }; } if (j && j.error) throw { code: j.code || "api", message: j.error, tgId: j.tgId }; return { payload: j.result }; });
   } };
@@ -871,10 +900,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   }
   var SAVE_ONE = true;   // сохраняем одним запросом (save_fields): сервер сам находит строку
   // updates: [{ k: fieldKey, v: value } or { k, add: "text to append on a new line" }]
-  function saveFields(tab, cols, obj, updates) {
-    function applyLocal() {
-      updates.forEach(function (u) { obj[u.k] = u.add ? (obj[u.k] ? obj[u.k] + "\n" + u.add : u.add) : u.v; });
-    }
+  function applyUpd(obj, updates) { updates.forEach(function (u) { obj[u.k] = u.add ? (obj[u.k] ? obj[u.k] + "\n" + u.add : u.add) : u.v; }); }
+  // pre: на экране уже поменяли сами (мгновенное сохранение), после записи второй раз не применяем
+  function saveFields(tab, cols, obj, updates, pre) {
+    function applyLocal() { if (!pre) applyUpd(obj, updates); }
     if (!live) { applyLocal(); return Promise.resolve(); }
     var missing = updates.filter(function (u) { return cols[u.k] < 0; });
     if (missing.length) return Promise.reject({ message: "в таблице нет колонки «" + (tab === TAB_A ? HA : tab === TAB_T ? HT : HS)[missing[0].k] + "»" });
@@ -882,7 +911,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (SAVE_ONE) return call("save_fields", { tab: tab, keyCol: kc, key: String(kv == null ? "" : kv).trim(),
         cells: updates.map(function (u) { return u.add ? { c: cols[u.k], add: u.add } : { c: cols[u.k], v: u.v }; }) })
       .then(function () { applyLocal(); }, function (err) {
-        if (oldScript(err)) { SAVE_ONE = false; return saveFields(tab, cols, obj, updates); }
+        if (oldScript(err)) { SAVE_ONE = false; return saveFields(tab, cols, obj, updates, pre); }
         if (err && err.code === "not_found") throw { message: "«" + (obj.name || obj.text) + "» не найден в таблице, обнови страницу" };
         throw err;
       });
@@ -902,14 +931,30 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return chain;
     }).then(function () { applyLocal(); });
   }
+  // мгновенное сохранение: меняем на экране сразу, в таблицу пишем фоном по очереди (writeQ).
+  // Не записалось — возвращаем как было и говорим об этом
+  var writeQ = Promise.resolve(), pendingW = 0;
+  function queueWrite(fn, onFail) {
+    pendingW++; document.body.classList.add("saving");
+    var p = writeQ.then(fn);
+    writeQ = p.then(null, function () {});
+    return p.then(function () {}, function (err) { if (onFail) onFail(err); else toast(errMsg(err), true); })
+      .then(function () { if (--pendingW <= 0) { pendingW = 0; document.body.classList.remove("saving"); } });
+  }
   function save(tab, obj, updates, doneMsg, rerender) {
-    toast("Сохраняю…");
     var cols = tab === TAB_A ? colA : tab === TAB_T ? colT : colS;
-    return saveFields(tab, cols, obj, updates).then(function () {
-      toast(live ? (doneMsg || "Сохранено в таблицу") : "Пример: в таблицу не пишу");
-      if (rerender !== false) route();
-      updateCounts();
-    }, function (err) { toast(errMsg(err), true); route(); });
+    if (!live) return saveFields(tab, cols, obj, updates).then(function () { toast("Пример: в таблицу не пишу"); if (rerender !== false) route(); updateCounts(); });
+    var missing = updates.filter(function (u) { return cols[u.k] < 0; });
+    if (missing.length) { toast("В таблице нет колонки «" + (tab === TAB_A ? HA : tab === TAB_T ? HT : HS)[missing[0].k] + "»", true); return Promise.resolve(); }
+    var prev = {}; updates.forEach(function (u) { if (!(u.k in prev)) prev[u.k] = obj[u.k]; });
+    applyUpd(obj, updates);
+    toast(doneMsg || "Сохранено");
+    if (rerender !== false) route();
+    updateCounts();
+    return queueWrite(function () { return saveFields(tab, cols, obj, updates, true); }, function (err) {
+      Object.keys(prev).forEach(function (k) { obj[k] = prev[k]; });
+      toast("Не сохранилось в таблицу: " + errMsg(err), true); updateCounts(); if (!typing()) route();
+    });
   }
 
   // ---------- data loading ----------
@@ -1057,6 +1102,25 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
 
   // ---------- screens ----------
   var view = document.getElementById("view");
+  // телефон: Enter в поле только прячет клавиатуру, сохраняют кнопкой на экране; на компе Enter работает как раньше
+  var FINE = window.matchMedia("(hover: hover) and (pointer: fine)");
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing || FINE.matches) return;
+    var t = e.target; if (!t || t.tagName !== "INPUT") return;
+    e.preventDefault(); e.stopPropagation(); t.blur();
+  }, true);
+  // перерисовка экрана не должна сбрасывать горизонтальную прокрутку фильтров (ряды чипов и переключателей)
+  function keepChipScroll(box) {
+    var orig = box.replaceChildren.bind(box);
+    box.replaceChildren = function () {
+      var xs = [].map.call(box.querySelectorAll(".chips, .seg"), function (e) { return e.scrollLeft; }), h = location.hash;
+      orig.apply(null, arguments);
+      if (h !== box._kh) { box._kh = h; return; }   // другой экран: прокрутку не переносим
+      [].forEach.call(box.querySelectorAll(".chips, .seg"), function (e, i) { if (xs[i]) e.scrollLeft = xs[i]; });
+    };
+    box._kh = location.hash;
+  }
+  keepChipScroll(view); keepChipScroll(document.getElementById("side"));
   function longDate(d) {
     var w = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"][d.getDay()];
     var m = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][d.getMonth()];
@@ -1555,37 +1619,102 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (!live) box.append(el("p", { "class": "hint", text: "Это пример: в демо нет данных из Яндекса, видны только даты дропов из таблицы." }));
     return box;
   }
+  // фильтр ростера (кнопка «Фильтр»): сортировка, диапазон слушателей, лейбл; выбор помним между запусками
+  var RSORT = [["listeners", "Слушатели"], ["growth", "Рост"], ["release", "Свежий релиз"]];
+  var RRANGE = [["all", "Любое число", 0, Infinity], ["10", "До 10 тыс", 0, 1e4], ["50", "10–50 тыс", 1e4, 5e4], ["100", "50–100 тыс", 5e4, 1e5], ["500", "100–500 тыс", 1e5, 5e5], ["max", "От 500 тыс", 5e5, Infinity]];
+  var rf = { sort: "listeners", range: "all", label: "all", open: false };
+  try {
+    var rf0 = JSON.parse(localStorage.getItem("bb_rf") || "null");
+    if (rf0) {
+      if (RSORT.some(function (o) { return o[0] === rf0.sort; })) rf.sort = rf0.sort;
+      if (RRANGE.some(function (o) { return o[0] === rf0.range; })) rf.range = rf0.range;
+      if (typeof rf0.label === "string" && !/^(ours|none|mansion|lb:)/.test(rf0.label)) rf.label = rf0.label;   // старые значения прошлой версии фильтра не берём
+    }
+  } catch (e) {}
+  function rfSave() { try { localStorage.setItem("bb_rf", JSON.stringify({ sort: rf.sort, range: rf.range, label: rf.label })); } catch (e) {} }
+  // лейблы артиста: Mansion — по карточке («Текущий лейбл»), иначе лейбл(ы) последнего вышедшего релиза
+  function labelsOf(a) {
+    if (isMansion(a)) return [MANSION_LABEL];
+    var rs = (RELS && RELS[key(a.name)] || []).filter(function (r) { return r.d && r.lb && dd(TODAY, r.d) >= 0; }).sort(function (x, y) { return y.d - x.d; });
+    return rs.length ? String(rs[0].lb).split(/\s*,\s*/).filter(Boolean) : [];
+  }
+  function hasLabel(a, lb) { return labelsOf(a).some(function (x) { return key(x) === key(lb); }); }
+  function growth30(a) {   // сколько слушателей прибавилось за 30 дней (по Metrics)
+    var pts = seriesOf(a); if (!pts || pts.length < 2) return null;
+    var last = pts[pts.length - 1], from = addDays(last.d, -30), base = null;
+    for (var i = 0; i < pts.length; i++) if (pts[i].d >= from) { base = pts[i]; break; }
+    return base && base !== last ? last.l - base.l : null;
+  }
   function renderMine() {
     var signed = rowsA.filter(function (a) { return a.status === "Подписан"; }).sort(function (x, y) { return x.name.localeCompare(y.name, "ru"); });
-    if (mineScope === null) mineScope = "all";
-    if (mineScope === "mansion") mineScope = "all";
-    var scope = mineScope, mine = scope === "my" ? signed.filter(isMine) : signed;
-    // фильтр Mansion: их подписанные плюс те, кого ещё подписываем (любой статус, кроме отказа)
+    if (mineScope === null || mineScope === "mansion") mineScope = "all";
+    if (dropF === "mansion") { dropF = "all"; rf.label = MANSION_LABEL; }
+    var scope = mineScope, base = scope === "my" ? signed.filter(isMine) : signed;
+    // Mansion: их подписанные плюс те, кого ещё подписываем (любой статус, кроме отказа)
     var mans = rowsA.filter(function (a) { return isMansion(a) && a.status !== "Отказ" && (scope !== "my" || isMine(a)); });
     function curL(a) { var pts = MET[a.name]; return live && pts && pts.length ? pts[pts.length - 1].l : live ? -1 : (function () { var s = demoSeries(a.name, 60); return s[s.length - 1]; })(); }
-    mine = mine.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });   // по слушателям, у кого данных нет, в конце
     if (!RELS && mineScope !== "rel") loadReleases().then(function () { if (lastTab === "mine" && mineScope !== "rel") redraw(); }, function () {});
-    var dcnt = { all: mine.length, often: 0, rare: 0, gone: 0, mansion: mans.length };
+    // все лейблы, что есть в ростере (+ Mansion вместе с теми, кого подписываем), со счётчиком артистов
+    var lcnt = {}, lname = {};
+    base.concat(mans.filter(function (a) { return base.indexOf(a) < 0; })).forEach(function (a) { labelsOf(a).forEach(function (l) { var k = key(l); lcnt[k] = (lcnt[k] || 0) + 1; if (!lname[k]) lname[k] = l; }); });
+    if (rf.label !== "all" && RELS && !lcnt[key(rf.label)]) rf.label = "all";   // такого лейбла в ростере больше нет
+    var isMans = key(rf.label) === key(MANSION_LABEL);
+    var mine = rf.label === "all" ? base : (isMans ? mans : base).filter(function (a) { return hasLabel(a, rf.label); });
+    if (rf.sort !== "listeners") rf.range = "all";   // диапазон слушателей живёт только в сортировке «Слушатели»
+    var rg = RRANGE.filter(function (o) { return o[0] === rf.range; })[0] || RRANGE[0];
+    if (rg[0] !== "all") mine = mine.filter(function (a) { var l = curL(a); return l >= rg[2] && l < rg[3]; });
+    var dcnt = { all: mine.length, often: 0, rare: 0, gone: 0 };
     mine.forEach(function (a) { var c = dropInfo(a).cls; if (dcnt[c] != null) dcnt[c]++; });
-    if (dropF === "mansion") mine = mans.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });
-    else if (dropF !== "all") mine = mine.filter(function (a) { return dropInfo(a).cls === dropF; });
+    if (dropF !== "all") mine = mine.filter(function (a) { return dropInfo(a).cls === dropF; });
+    var byName = function (x, y) { return x.name.localeCompare(y.name, "ru"); };
+    var cmp = {
+      listeners: function (x, y) { return curL(y) - curL(x) || byName(x, y); },   // у кого данных нет, в конце
+      growth: function (x, y) { var gx = growth30(x), gy = growth30(y); return (gy == null ? -Infinity : gy) - (gx == null ? -Infinity : gx) || byName(x, y); },
+      release: function (x, y) { var lx = dropInfo(x).last, ly = dropInfo(y).last; return (lx == null ? 1e9 : lx) - (ly == null ? 1e9 : ly) || byName(x, y); }
+    }[rf.sort] || byName;
+    mine = mine.slice().sort(cmp);
     var out = el("div");
-    out.append(el("div", { "class": "seg" }, [["all", "Весь ростер"], ["my", "Мои"], ["rel", "Релизы"]].map(function (o) {
+    // вкладки слева, кнопка «Фильтр» справа в той же строке
+    var top = el("div", { "class": "segrow" }, el("div", { "class": "seg" }, [["all", "Весь ростер"], ["my", "Мои"], ["rel", "Релизы"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; redraw(); } });
     })));
+    out.append(top);
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
-    out.append(el("div", { "class": "chips" }, DROPF.concat([["mansion", MANSION_LABEL, "артисты Mansion Music: подписанные и те, кого подписываем"]]).map(function (o) {
-      var n = o[0] === "mansion" ? dcnt.mansion : RELS && dcnt[o[0]];
-      return el("button", { "class": "chip", type: "button", "aria-pressed": dropF === o[0] ? "true" : "false", title: o[2], text: o[1] + (n ? " · " + n : ""), onclick: function () { dropF = o[0]; redraw(); } });
-    })));
-    if (dropF !== "all" && dropF !== "mansion" && !RELS) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю релизы из таблицы…" })));
-    var nw = dropF === "mansion" ? "mansion" : "roster";
+    var active = (rf.sort !== "listeners" ? 1 : 0) + (rf.range !== "all" ? 1 : 0) + (rf.label !== "all" ? 1 : 0) + (dropF !== "all" ? 1 : 0);
+    top.append(el("button", { "class": "chip fbtn", type: "button", "aria-pressed": rf.open || active ? "true" : "false", "aria-expanded": rf.open ? "true" : "false",
+      text: "⚙ Фильтр" + (active ? " · " + active : ""), onclick: function () { rf.open = !rf.open; redraw(); } }));
+    if (rf.open) {
+      var pan = el("div", { "class": "fpanel" });
+      pan.append(el("h4", { text: "Сортировка" }), el("div", { "class": "seg fseg" }, RSORT.map(function (o) {
+        return el("button", { type: "button", "aria-pressed": rf.sort === o[0] ? "true" : "false", text: o[1], onclick: function () { rf.sort = o[0]; if (o[0] !== "listeners") rf.range = "all"; rfSave(); redraw(); } });
+      })));
+      // как часто дропают (раньше были отдельными чипами под кнопкой фильтра)
+      pan.append(el("h4", { "class": "fh2", text: "Дропы" }), el("div", { "class": "seg fseg" }, DROPF.map(function (o) {
+        return el("button", { type: "button", "aria-pressed": dropF === o[0] ? "true" : "false", title: o[2], text: (o[0] === "often" ? "Часто" : o[1]) + (RELS && dcnt[o[0]] && o[0] !== "all" ? " · " + dcnt[o[0]] : ""), onclick: function () { dropF = o[0]; redraw(); } });
+      })));
+      function sel(label, opts, cur, onch) {
+        var se = el("select", { "aria-label": label || (opts === lopts ? "Лейбл" : "Слушатели") });
+        opts.forEach(function (o) { se.append(el("option", { value: o[0], text: o[1], selected: o[0] === cur })); });
+        se.addEventListener("change", function () { onch(se.value); rfSave(); redraw(); });
+        return el("label", { "class": "fsel" }, label ? el("span", { text: label }) : null, se);
+      }
+      var lopts = [["all", "Все лейблы"]].concat(Object.keys(lcnt).sort(function (x, y) { return lcnt[y] - lcnt[x] || x.localeCompare(y, "ru"); }).map(function (k) { return [lname[k], lname[k] + " · " + lcnt[k]]; }));
+      pan.append(el("div", { "class": "fsels" + (rf.sort === "listeners" ? "" : " one") },
+        rf.sort !== "listeners" ? null : sel("", RRANGE.map(function (o) { return [o[0], o[1]]; }), rf.range, function (v) { rf.range = v; }),
+        sel("", lopts, rf.label === "all" ? "all" : (lname[key(rf.label)] || rf.label), function (v) { rf.label = v; })));
+      if (!RELS) pan.append(el("p", { "class": "hint", text: "Подгружаю релизы: лейблы появятся через пару секунд." }));
+      pan.append(el("p", { "class": "hint", text: "Лейбл — с последнего вышедшего релиза." }));
+      if (active) pan.append(el("button", { "class": "btn sm", type: "button", text: "Сбросить фильтр", onclick: function () { rf.sort = "listeners"; rf.range = "all"; rf.label = "all"; dropF = "all"; rfSave(); redraw(); } }));
+      out.append(pan);
+    }
+    if (dropF !== "all" && !RELS) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю релизы из таблицы…" })));
+    var nw = isMans ? "mansion" : "roster";
     { out.append(newArtistBtn(nw)); if (naf.open === nw) out.append(newArtistForm(nw)); }
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
     else if (metState === "loading" && !Object.keys(MET).length) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю цифры из Яндекса…" })));
     else if (metState === "fail") out.append(metFailBanner());
     else if (mine.length && !mine.some(function (a) { return MET[a.name] && MET[a.name].length; })) out.append(el("div", { "class": "banner demo" }, el("div", { text: "В Metrics пока нет цифр по этим артистам. Нужен запуск ym_sync.py." })));
-    if (!mine.length) { out.append(el("div", { "class": "empty", text: dropF === "mansion" ? "Тут будут ребята из Mansion Music: у кого в таблице лейбл Mansion." : dropF !== "all" ? (RELS ? "Под этот фильтр никто не попал." : "Подгружаю релизы…") : scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); view.replaceChildren(out); return; }
+    if (!mine.length) { out.append(el("div", { "class": "empty", text: dropF !== "all" || rf.label !== "all" || rf.range !== "all" ? (RELS ? "Под этот фильтр никто не попал." : "Подгружаю релизы…") : scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); view.replaceChildren(out); return; }
     var box = el("div", { "class": "rgrid" });
     mine.forEach(function (a) {
       var tile = el("button", { "class": "tile", type: "button", "aria-label": a.name, onclick: function () { openArtist(a); } });
@@ -1603,12 +1732,16 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       var ls;
       if (!live) { var s = demoSeries(a.name, 60); ls = kfmt(s[s.length - 1]) + " слуш."; }
       else { var pts = MET[a.name]; ls = pts && pts.length ? kfmt(pts[pts.length - 1].l) + " слуш." : metState === "loading" ? "…" : metState === "fail" ? "—" : "нет данных"; }
-      if (dropF !== "all" && dropF !== "mansion" && RELS) { var di = dropInfo(a); ls += di.away ? " · ушёл на " + di.away : di.n6 ? " · " + di.n6 + " за полгода" : di.last != null ? " · релиз " + days(di.last) + " назад" : ""; }
+      // подпись под ником: то, по чему сейчас сортируем или фильтруем
+      if (rf.sort === "growth") { var g = growth30(a); if (g != null) ls += " · " + (g > 0 ? "+" : g < 0 ? "−" : "") + kfmt(Math.abs(g)) + " за месяц"; }
+      else if (rf.sort === "release" && RELS) { var dl = dropInfo(a).last; ls += dl != null ? " · релиз " + (dl === 0 ? "сегодня" : days(dl) + " назад") : " · релизов нет"; }
+      else if (dropF !== "all" && RELS) { var di = dropInfo(a); ls += di.away ? " · ушёл на " + di.away : di.n6 ? " · " + di.n6 + " за полгода" : di.last != null ? " · релиз " + days(di.last) + " назад" : ""; }
       if (a.status !== "Подписан") ls = a.status + " · " + ls;   // в Mansion бывают и те, кого ещё подписываем
       tile.append(el("span", { "class": "cap" }, el("span", { "class": "nm", text: a.name }), el("span", { "class": "ls", text: ls })));
       box.append(tile);
     });
-    out.append(section(dropF === "mansion" ? MANSION_LABEL : scope === "my" ? "Мои артисты" : "Весь ростер", mine.length, box));
+    var ttl = rf.label !== "all" ? (lname[key(rf.label)] || rf.label) : scope === "my" ? "Мои артисты" : "Весь ростер";
+    out.append(section(ttl, mine.length, box));
     view.replaceChildren(out);
   }
   // admin: доступы и дайджест, отдельной страницей по кнопке «Команда» в шапке
@@ -2039,11 +2172,11 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     // галочка ставится сразу, таблица пишется фоном по очереди; не вышло — возвращаем как было и говорим
     var prev = t.done, v = nowDone ? nowStamp() + (isCommon(t) ? " · " + ME.name : "") : "";
     t.done = v; updateCounts();
-    taskQ = taskQ.then(function () { return saveFields(TAB_T, colT, t, [{ k: "done", v: v }]); }).then(function () {}, function (err) {
-      t.done = prev; updateCounts(); toast(errMsg(err), true); if (!typing()) route();
+    if (!live) return;
+    queueWrite(function () { return saveFields(TAB_T, colT, t, [{ k: "done", v: v }], true); }, function (err) {
+      t.done = prev; updateCounts(); toast("Не сохранилось в таблицу: " + errMsg(err), true); if (!typing()) route();
     });
   }
-  var taskQ = Promise.resolve();
   function shiftTask(t) {
     var d = tDate(t), target = dd(d, TODAY) < 0 ? TODAY : addDays(d, 1);
     save(TAB_T, t, [{ k: "date", v: fmtFull(target) }], "Перенёс на " + fmtShort(target));
@@ -2064,30 +2197,35 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     }).then(done, function (err) { toast(errMsg(err), true); route(); });
   }
   function addTask(rec) {
-    toast("Добавляю…");
     var t = { row: 0, id: "t" + Date.now().toString(36), text: rec.text, date: rec.date, time: rec.time, artist: rec.artist, done: "", created: nowStamp(), who: rec.to || ME.name, author: ME.name };
     var other = !same(t.who, ME.name);   // поставил другому или всем: боту надо уведомить
     function done() {
-      rowsT.push(t); updateCounts(); route();
-      if (!live) { toast("Пример: в таблицу не пишу"); return; }
-      if (!other) { toast("Задача добавлена"); return; }
-      toast("Задача добавлена, уведомляю…");
+      if (!other) return;
       call("task_notify", { id: t.id }).then(function (res) {
         var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
         var n = p && p.sent || 0;
         toast(n ? (isCommon(t) ? "Уведомил " + n + " " + plural(n, "человека", "человек", "человек") : "Уведомил " + t.who + " в Telegram") : "Задача добавлена, но уведомление не дошло: " + (isCommon(t) ? "в команде" : "у " + t.who) + " нет Telegram ID", !n);
       }, function () { toast("Задача добавлена (уведомление не ушло: обнови скрипт таблицы)", true); });
     }
-    if (!live) { done(); return; }
-    if (colT.id < 0 || colT.text < 0) { toast("На вкладке «Задачи» нет колонок ID и «Задача»", true); return; }
+    if (live && (colT.id < 0 || colT.text < 0)) { toast("На вкладке «Задачи» нет колонок ID и «Задача»", true); return; }
+    // задача появляется сразу, в таблицу пишется фоном; не вышло — убираем и говорим
+    rowsT.push(t); updateCounts(); route();
+    if (!live) { toast("Пример: в таблицу не пишу"); return; }
+    toast(other ? "Задача добавлена, уведомлю, как запишется" : "Задача добавлена");
     var width = Math.max.apply(null, Object.keys(colT).map(function (k) { return colT[k]; })) + 1;
-    readRange(TAB_T + "!A1:A2000").then(function (vals) {
-      vals = vals || []; var last = 1;
-      for (var i = 1; i < vals.length; i++) if (String(vals[i] && vals[i][0] || "").trim()) last = i + 1;
-      var row = new Array(width).fill(""), target = last + 1;
-      Object.keys(HT).forEach(function (k) { if (colT[k] >= 0) row[colT[k]] = t[k]; });
-      return call("update_values", { spreadsheetId: SHEET_ID, range: TAB_T + "!A" + target + ":" + colL(width - 1) + target, values: [row] });
-    }).then(done, function (err) { toast(errMsg(err), true); });
+    var row = new Array(width).fill(""); Object.keys(HT).forEach(function (k) { if (colT[k] >= 0) row[colT[k]] = t[k]; });
+    function slow() {
+      return readRange(TAB_T + "!A1:A2000").then(function (vals) {
+        vals = vals || []; var last = 1;
+        for (var i = 1; i < vals.length; i++) if (String(vals[i] && vals[i][0] || "").trim()) last = i + 1;
+        var target = last + 1;
+        return call("update_values", { spreadsheetId: SHEET_ID, range: TAB_T + "!A" + target + ":" + colL(width - 1) + target, values: [row] });
+      });
+    }
+    queueWrite(function () { return colT.id === 0 ? appendRowFast(TAB_T, row, false, slow) : slow(); }, function (err) {
+      var i = rowsT.indexOf(t); if (i >= 0) rowsT.splice(i, 1);
+      updateCounts(); toast("Задача не записалась в таблицу: " + errMsg(err), true); if (!typing()) route();
+    }).then(function () { if (rowsT.indexOf(t) >= 0) done(); });
   }
   function taskRow(t) {
     var done = !!t.done, tm = tTime(t), art = t.artist ? artistNames()[key(t.artist)] : null;
@@ -2257,7 +2395,12 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   // новая строка в Artists (из «Поиска» кнопкой «Пишем» или сразу из воронки / ростера)
   function appendArtist(rec) {
     var width = Math.max.apply(null, Object.keys(colA).map(function (k) { return colA[k]; })) + 1;
-    return readRange(TAB_A + "!A1:A1000").then(function (vals) {
+    if (colA.name === 0) {
+      var r0 = new Array(width).fill(""); Object.keys(rec).forEach(function (k) { if (colA[k] >= 0) r0[colA[k]] = rec[k]; });
+      return appendRowFast(TAB_A, r0, true, slow);
+    }
+    return slow();
+    function slow() { return readRange(TAB_A + "!A1:A1000").then(function (vals) {
       vals = vals || [];
       var last = 1, exists = false;
       for (var i = 1; i < vals.length; i++) { var v = String(vals[i] && vals[i][0] || "").trim(); if (v) { last = i + 1; if (key(v) === key(rec.name)) exists = true; } }
@@ -2266,6 +2409,15 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       Object.keys(rec).forEach(function (k) { if (colA[k] >= 0) row[colA[k]] = rec[k]; });
       var target = last + 1;
       return call("update_values", { spreadsheetId: SHEET_ID, range: TAB_A + "!A" + target + ":" + colL(width - 1) + target, values: [row] });
+    }); }
+  }
+  // новая строка одним запросом (append_row); старый скрипт его не знает — тогда по-старому, чтением и записью
+  var APPEND_ONE = true;
+  function appendRowFast(tab, row, unique, slow) {
+    if (!APPEND_ONE) return slow();
+    return call("append_row", { tab: tab, row: row, unique: !!unique }).then(function () {}, function (err) {
+      if (oldScript(err)) { APPEND_ONE = false; return slow(); }
+      throw err;
     });
   }
   var naf = { open: "", name: "", resp: "", status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
