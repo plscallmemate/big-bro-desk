@@ -1456,7 +1456,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var DROPF = [["all", "Все", ""], ["often", "Дропают часто", "3+ релиза за последние полгода"], ["rare", "Редко", "1–2 релиза за полгода"], ["gone", "Перестали", "последний релиз вышел на другом лейбле или полгода ничего не было"]];
   var OUR_LABEL = /big\s*bro|^(nightmortan|para\$ite)$/i;   // наши лейблы в Яндекс Музыке: «Big Bro Rec», а также «nightmortan» (deathmarried) и «para$ite»: наш копирайт под другим именем
   // подписаны на нас, но свежие релизы ещё вышли на старом лейбле: для них лейбл не проверяем
-  var STILL_OURS = ["ig imma"];   // IG IMMA: последний трек отдал старому лейблу, дальше с нами
+  var STILL_OURS = ["ig imma"];
+  var JUST_SIGNED = ["pushitale"];   // только подписали: прошлые релизы на других лейблах не значат, что «перестали»   // IG IMMA: последний трек отдал старому лейблу, дальше с нами
   // Mansion Music: подписываем ребят оттуда, в ростере у них свой фильтр; кто туда попадает, решает колонка «Текущий лейбл»
   var MANSION = /mansion/i, MANSION_LABEL = "Mansion Music";
   function isMansion(a) { return MANSION.test(a.label || ""); }
@@ -1465,10 +1466,13 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var rs = (RELS && RELS[key(a.name)] || []).filter(function (r) { return r.d && dd(TODAY, r.d) >= 0; })   // пресейвы и будущие не считаем
       .sort(function (x, y) { return y.d - x.d; });
     if (!rs.length) return { n6: 0, last: null, cls: "none" };
+    var fresh = JUST_SIGNED.indexOf(key(a.name)) >= 0;
     var any = STILL_OURS.indexOf(key(a.name)) >= 0, ours = function (r) { return any || !r.lb || OUR_LABEL.test(r.lb) || (isMansion(a) && MANSION.test(r.lb)); };
     var top = rs[0], away = !ours(top) ? top.lb : "";
     var n6 = rs.filter(function (r) { return ours(r) && dd(TODAY, r.d) <= 182; }).length;
-    return { n6: n6, last: dd(TODAY, top.d), away: away, cls: away ? "gone" : n6 >= 3 ? "often" : n6 >= 1 ? "rare" : "gone" };
+    var cls = away ? "gone" : n6 >= 3 ? "often" : n6 >= 1 ? "rare" : "gone";
+    if (fresh && cls === "gone") return { n6: n6, last: dd(TODAY, top.d), away: "", cls: "new" };   // новенький: ни в одну группу дропов, только во «Все»
+    return { n6: n6, last: dd(TODAY, top.d), away: away, cls: cls };
   }
   // ---------- новости по подписанным артистам: всё считается из Metrics (снимки ym_sync.py) ----------
   var NEWS_DAYS = 14, NEWS_UP = 15, NEWS_MIN = 300, NEWS_REL_DAYS = 30;   // окно ленты, порог роста/просадки за неделю (% и минимум слушателей), свежесть релиза
