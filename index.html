@@ -843,14 +843,19 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function fetchMe() {
     return mcpH.callTool(SERVER, "whoami", {}, { cache: false }).then(function (res) {
       var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
+      afterMe(p);
+    });
+  }
+  function afterMe(p) {
       setMe(p); INVITE = ""; LAST_ME = p;
       // боту нужно разрешение писать человеку в личку, иначе уведомления ему не дойдут; спросим один раз
       try {
         var tgw = window.Telegram && window.Telegram.WebApp, flag = "bb_wa_" + (p && p.name || "");
         if (IS_WEB && tgw && tgw.requestWriteAccess && !localStorage.getItem(flag)) tgw.requestWriteAccess(function () { try { localStorage.setItem(flag, "1"); } catch (e) {} });
       } catch (e) {}
-    });
   }
+  // старый скрипт таблицы не знает новых операций: тогда работаем по-старому (несколько запросов)
+  function oldScript(err) { return !!(err && /неизвестная операция/.test(err.message || "")); }
   function readRange(range) { return meReady.then(function () { return call("get_values", { spreadsheetId: SHEET_ID, range: range }); }).then(unpack); }
   function writeCell(tab, colIdx, row, value) {
     return call("update_values", { spreadsheetId: SHEET_ID, range: tab + "!" + colL(colIdx) + row, values: [[value]] });
@@ -864,6 +869,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       return 0;
     });
   }
+  var SAVE_ONE = true;   // сохраняем одним запросом (save_fields): сервер сам находит строку
   // updates: [{ k: fieldKey, v: value } or { k, add: "text to append on a new line" }]
   function saveFields(tab, cols, obj, updates) {
     function applyLocal() {
@@ -873,6 +879,13 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var missing = updates.filter(function (u) { return cols[u.k] < 0; });
     if (missing.length) return Promise.reject({ message: "в таблице нет колонки «" + (tab === TAB_A ? HA : tab === TAB_T ? HT : HS)[missing[0].k] + "»" });
     var kc = tab === TAB_T ? cols.id : cols.name, kv = tab === TAB_T ? obj.id : obj.name;
+    if (SAVE_ONE) return call("save_fields", { tab: tab, keyCol: kc, key: String(kv == null ? "" : kv).trim(),
+        cells: updates.map(function (u) { return u.add ? { c: cols[u.k], add: u.add } : { c: cols[u.k], v: u.v }; }) })
+      .then(function () { applyLocal(); }, function (err) {
+        if (oldScript(err)) { SAVE_ONE = false; return saveFields(tab, cols, obj, updates); }
+        if (err && err.code === "not_found") throw { message: "«" + (obj.name || obj.text) + "» не найден в таблице, обнови страницу" };
+        throw err;
+      });
     return findRow(tab, kc, kv).then(function (row) {
       if (!row) return Promise.reject({ message: "«" + (obj.name || obj.text) + "» не найден в таблице, обнови страницу" });
       var chain = Promise.resolve();
@@ -958,7 +971,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     setData(sampleToVals(HA, SAMPLE_A), sampleToVals(HS, SAMPLE_S), false, sampleToVals(HT, SAMPLE_T()));
     notice(msg + " Показываю пример, не всю таблицу, и ничего не сохраняю.", "", action);
   }
-  var loadSeq = 0;
+  var loadSeq = 0, LOAD_ONE = true;   // LOAD_ONE: старт одним запросом load_all (старый скрипт его не знает)
   function load() {
     var seq = ++loadSeq, fresh = false;
     fromCache = !!(loaded && live);   // жмут «Обновить»: если не выйдет, оставляем что было, а не пример
@@ -976,38 +989,61 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     Promise.resolve(API).then(function (mcp) {
       if (!mcp) { useSample("Нет доступа к коннекторам в этом окне."); return; }
       mcpH = mcp;
-      meReady = IS_WEB ? fetchMe() : Promise.resolve();
-      meReady.catch(function () {});
-      var pS = readRange(TAB_S + "!A1:V700").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
-      var pL = readRange("Списки!B2:B60").then(function (v) { return v; }, function () { return null; });
-      metState = metState === "ok" && Object.keys(MET).length ? "ok" : "loading";
-      // свежие 120 дней одним запросом; старый скрипт такого не умеет — тогда читаем лист целиком
-      var pM = meReady.then(function () { return call("metrics_recent", { days: 120 }); }).then(unpack).catch(function () { return readRange("Metrics!A1:J30000"); })
-        .then(function (v) { return v; }, function () { return readRange("Metrics!A1:J30000").catch(function () { return null; }); });
-      var pT = readRange(TAB_T + "!A1:I1000").then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
-      return readRange(TAB_A + "!A1:AE300").then(function (valsA) {
+      function finish(valsA, s, tt, L, M) {
         if (!Array.isArray(valsA) || valsA.length < 2) { useSample("Таблица ответила, но данных в формате, который я ждал, нет."); return; }
-        return Promise.all([pS, pT, pL, pM]).then(function (r) {
-          var s = r[0], tt = r[1]; fresh = true; RELS = null; RELS_P = null; LABELS_P = null;
-          if (r[3]) { MET = {}; metState = "ok"; } else metState = Object.keys(MET).length ? "ok" : "fail";   // не загрузились — оставляем прошлые цифры
-          applyLists(r[2], r[3]);
-          setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
-          fromCache = false;
-          if (!s.err && !tt.err) meReady.then(function () { cacheSave({ A: valsA, S: s.v, T: tt.v, L: r[2], M: r[3] }); }, function () {});
-          loadChats(); loadNotes();
-          var bad = [];
-          ["name", "status", "next", "last", "log"].forEach(function (k) { if (colA[k] < 0) bad.push("«" + HA[k] + "»"); });
-          if (s.err) notice("Вкладка «Поиск» не прочиталась: " + errMsg(s.err), "");
-          else if (tt.err) notice("Вкладка «Задачи» не прочиталась: " + errMsg(tt.err), "");
-          else if (bad.length) notice("В Artists нет колонок " + bad.join(", ") + ". Часть функций не будет работать.", "");
-          else notice("", "");
-          document.getElementById("datestr").textContent = longDate(TODAY) + " · таблица в " + two(new Date().getHours()) + ":" + two(new Date().getMinutes());
-        });
-      }, function (err) {
+        fresh = true; RELS = null; RELS_P = null; LABELS_P = null;
+        if (M) { MET = {}; metState = "ok"; } else metState = Object.keys(MET).length ? "ok" : "fail";   // не загрузились — оставляем прошлые цифры
+        applyLists(L, M);
+        setData(valsA, s.v && s.v.length > 1 ? s.v : null, true, tt.v && tt.v.length > 0 ? tt.v : null);
+        fromCache = false;
+        if (!s.err && !tt.err) meReady.then(function () { cacheSave({ A: valsA, S: s.v, T: tt.v, L: L, M: M }); }, function () {});
+        loadChats(); loadNotes();
+        var bad = [];
+        ["name", "status", "next", "last", "log"].forEach(function (k) { if (colA[k] < 0) bad.push("«" + HA[k] + "»"); });
+        if (s.err) notice("Вкладка «Поиск» не прочиталась: " + errMsg(s.err), "");
+        else if (tt.err) notice("Вкладка «Задачи» не прочиталась: " + errMsg(tt.err), "");
+        else if (bad.length) notice("В Artists нет колонок " + bad.join(", ") + ". Часть функций не будет работать.", "");
+        else notice("", "");
+        document.getElementById("datestr").textContent = longDate(TODAY) + " · таблица в " + two(new Date().getHours()) + ":" + two(new Date().getMinutes());
+      }
+      function fail(err) {
         var code = err && err.code, retry = { label: "Попробовать снова", fn: load };
         if (code === "unauthorized") { cacheDrop(); showNoAccess(err); return; }
         return cp.then(function () { failed(err, code, retry); });
-      });
+      }
+      metState = metState === "ok" && Object.keys(MET).length ? "ok" : "loading";
+      var RANGES = { A: TAB_A + "!A1:AE300", S: TAB_S + "!A1:V700", T: TAB_T + "!A1:I1000", L: "Списки!B2:B60" };
+      // всё одним запросом: и кто я, и все листы (раньше 6 запросов, и листы ждали ответа «кто я»)
+      if (IS_WEB && LOAD_ONE) {
+        var pAll = call("load_all", { ranges: RANGES, metricsDays: 120 }).then(function (res) {
+          var p = res && res.payload; if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
+          if (!p || !p.me) throw { code: "api", message: "сервер ответил не так, как ждали" };
+          return p;
+        });
+        meReady = pAll.then(function (p) { afterMe(p.me); });
+        meReady.catch(function () {});
+        return pAll.then(function (p) {
+          if (p.A && p.A.err) return fail({ code: p.A.code || "api", message: p.A.err });
+          var part = function (x) { return x ? (x.err ? { err: { message: x.err } } : { v: x.v }) : { err: { message: "нет ответа" } }; };
+          finish(p.A && p.A.v, part(p.S), part(p.T), p.L && p.L.v || null, p.M && p.M.v || null);
+        }, function (err) {
+          if (oldScript(err)) { LOAD_ONE = false; meReady = Promise.resolve(); return oldLoad(); }
+          return fail(err);
+        });
+      }
+      return oldLoad();
+      function oldLoad() {
+      meReady = IS_WEB ? fetchMe() : Promise.resolve();
+      meReady.catch(function () {});
+      var pS = readRange(RANGES.S).then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
+      var pL = readRange(RANGES.L).then(function (v) { return v; }, function () { return null; });
+      var pM = meReady.then(function () { return call("metrics_recent", { days: 120 }); }).then(unpack).catch(function () { return readRange("Metrics!A1:J30000"); })
+        .then(function (v) { return v; }, function () { return readRange("Metrics!A1:J30000").catch(function () { return null; }); });
+      var pT = readRange(RANGES.T).then(function (v) { return { v: v }; }, function (e) { return { err: e }; });
+      return readRange(RANGES.A).then(function (valsA) {
+        return Promise.all([pS, pT, pL, pM]).then(function (r) { finish(valsA, r[0], r[1], r[2], r[3]); });
+      }, fail);
+      }
     }, function () { useSample("Нет доступа к коннекторам."); });
     function failed(err, code, retry) {
         if (fromCache) {   // показываем прошлые данные, но честно говорим, что они не свежие
@@ -2000,8 +2036,14 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     btn.classList.toggle("on", nowDone); btn.setAttribute("aria-pressed", nowDone ? "true" : "false");
     var row = btn.closest(".task"); if (row) row.classList.toggle("done", nowDone);
     if (nowDone) burst();
-    save(TAB_T, t, [{ k: "done", v: nowDone ? nowStamp() + (isCommon(t) ? " · " + ME.name : "") : "" }], nowDone ? "Готово" : "Вернул в работу", false);
+    // галочка ставится сразу, таблица пишется фоном по очереди; не вышло — возвращаем как было и говорим
+    var prev = t.done, v = nowDone ? nowStamp() + (isCommon(t) ? " · " + ME.name : "") : "";
+    t.done = v; updateCounts();
+    taskQ = taskQ.then(function () { return saveFields(TAB_T, colT, t, [{ k: "done", v: v }]); }).then(function () {}, function (err) {
+      t.done = prev; updateCounts(); toast(errMsg(err), true); if (!typing()) route();
+    });
   }
+  var taskQ = Promise.resolve();
   function shiftTask(t) {
     var d = tDate(t), target = dd(d, TODAY) < 0 ? TODAY : addDays(d, 1);
     save(TAB_T, t, [{ k: "date", v: fmtFull(target) }], "Перенёс на " + fmtShort(target));
