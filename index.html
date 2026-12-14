@@ -203,7 +203,7 @@ textarea.note:focus { outline: none; border-color: var(--accent-t); }
 .lblink { color: var(--accent-t); text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; margin: -4px 0; }
 .topbtns { display: flex; gap: 8px; align-items: center; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
-.seg button { background: none; border: 0; padding: 6px 13px; font-size: 13px; color: var(--muted); transition: background .2s, color .2s; }
+.seg button { background: none; border: 0; padding: 6px 10px; white-space: nowrap; font-size: 13px; color: var(--muted); transition: background .2s, color .2s; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
@@ -1046,9 +1046,9 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function skeleton() { view.replaceChildren(el("div", null, el("div", { "class": "skel" }), el("div", { "class": "skel" }), el("div", { "class": "skel" }))); }
   function updateCounts() {
     var nt = openTasksDue().length; document.getElementById("n-tasks").textContent = nt ? nt : "";
-    document.getElementById("n-artists").textContent = rowsA.length ? rowsA.filter(function (a) { return a.status !== "Подписан" && a.status !== "Отказ"; }).length || "" : "";
+    document.getElementById("n-artists").textContent = rowsA.length ? rowsA.filter(function (a) { return a.status !== "Подписан" && a.status !== "Отказ" && !isMansion(a); }).length || "" : "";
     var nn = newsUnseen(); document.getElementById("n-news").textContent = nn ? nn : "";
-    document.getElementById("n-mine").textContent = rowsA.length ? rowsA.filter(function (a) { return a.status === "Подписан"; }).length || "" : "";
+    document.getElementById("n-mine").textContent = rowsA.length ? rowsA.filter(function (a) { return a.status === "Подписан" || isMansion(a); }).length || "" : "";
     var nf = newFinds().filter(mineFind).length;
     document.getElementById("n-search").textContent = nf ? nf : "";
   }
@@ -1188,7 +1188,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       });
       var q = filter.q.trim().toLowerCase();
       var arr = rowsA.filter(function (a) {
-        if (a.status === "Подписан") return false;   // подписанные живут во вкладке «Артисты»
+        if (a.status === "Подписан" || isMansion(a)) return false;   // подписанные и Mansion живут во вкладке «Артисты» (Mansion: отдельным фильтром)
         if (filter.st === "Все" ? a.status === "Отказ" : a.status !== filter.st) return false;
         if (own !== "Все" && (a.resp || RESP_DEFAULT) !== own) return false;
         return !q || (a.name + " " + a.label + " " + a.tag).toLowerCase().indexOf(q) >= 0;
@@ -1357,12 +1357,15 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var OUR_LABEL = /big\s*bro|^(nightmortan|para\$ite)$/i;   // наши лейблы в Яндекс Музыке: «Big Bro Rec», а также «nightmortan» (deathmarried) и «para$ite»: наш копирайт под другим именем
   // подписаны на нас, но свежие релизы ещё вышли на старом лейбле: для них лейбл не проверяем
   var STILL_OURS = ["ig imma"];   // IG IMMA: последний трек отдал старому лейблу, дальше с нами
+  // Mansion Music: подписываем ребят оттуда, в ростере у них свой фильтр; кто туда попадает, решает колонка «Текущий лейбл»
+  var MANSION = /mansion/i, MANSION_LABEL = "Mansion Music";
+  function isMansion(a) { return MANSION.test(a.label || ""); }
   // считаем только релизы у нас (если лейбл релиза известен); последний релиз на чужом лейбле = ушёл дропаться к другим
   function dropInfo(a) {
     var rs = (RELS && RELS[key(a.name)] || []).filter(function (r) { return r.d && dd(TODAY, r.d) >= 0; })   // пресейвы и будущие не считаем
       .sort(function (x, y) { return y.d - x.d; });
     if (!rs.length) return { n6: 0, last: null, cls: "none" };
-    var any = STILL_OURS.indexOf(key(a.name)) >= 0, ours = function (r) { return any || !r.lb || OUR_LABEL.test(r.lb); };
+    var any = STILL_OURS.indexOf(key(a.name)) >= 0, ours = function (r) { return any || !r.lb || OUR_LABEL.test(r.lb) || (isMansion(a) && MANSION.test(r.lb)); };
     var top = rs[0], away = !ours(top) ? top.lb : "";
     var n6 = rs.filter(function (r) { return ours(r) && dd(TODAY, r.d) <= 182; }).length;
     return { n6: n6, last: dd(TODAY, top.d), away: away, cls: away ? "gone" : n6 >= 3 ? "often" : n6 >= 1 ? "rare" : "gone" };
@@ -1519,28 +1522,34 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   function renderMine() {
     var signed = rowsA.filter(function (a) { return a.status === "Подписан"; }).sort(function (x, y) { return x.name.localeCompare(y.name, "ru"); });
     if (mineScope === null) mineScope = "all";
+    if (mineScope === "mansion") mineScope = "all";
     var scope = mineScope, mine = scope === "my" ? signed.filter(isMine) : signed;
+    // фильтр Mansion: их подписанные плюс те, кого ещё подписываем (любой статус, кроме отказа)
+    var mans = rowsA.filter(function (a) { return isMansion(a) && a.status !== "Отказ" && (scope !== "my" || isMine(a)); });
     function curL(a) { var pts = MET[a.name]; return live && pts && pts.length ? pts[pts.length - 1].l : live ? -1 : (function () { var s = demoSeries(a.name, 60); return s[s.length - 1]; })(); }
     mine = mine.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });   // по слушателям, у кого данных нет, в конце
     if (!RELS && mineScope !== "rel") loadReleases().then(function () { if (lastTab === "mine" && mineScope !== "rel") redraw(); }, function () {});
-    var dcnt = { all: mine.length, often: 0, rare: 0, gone: 0 };
+    var dcnt = { all: mine.length, often: 0, rare: 0, gone: 0, mansion: mans.length };
     mine.forEach(function (a) { var c = dropInfo(a).cls; if (dcnt[c] != null) dcnt[c]++; });
-    if (dropF !== "all") mine = mine.filter(function (a) { return dropInfo(a).cls === dropF; });
+    if (dropF === "mansion") mine = mans.slice().sort(function (x, y) { return curL(y) - curL(x) || x.name.localeCompare(y.name, "ru"); });
+    else if (dropF !== "all") mine = mine.filter(function (a) { return dropInfo(a).cls === dropF; });
     var out = el("div");
     out.append(el("div", { "class": "seg" }, [["all", "Весь ростер"], ["my", "Мои"], ["rel", "Релизы"]].map(function (o) {
       return el("button", { type: "button", "aria-pressed": scope === o[0] ? "true" : "false", text: o[1], onclick: function () { mineScope = o[0]; redraw(); } });
     })));
     if (scope === "rel") { out.append(releaseCalendar(signed)); view.replaceChildren(out); return; }
-    out.append(el("div", { "class": "chips" }, DROPF.map(function (o) {
-      return el("button", { "class": "chip", type: "button", "aria-pressed": dropF === o[0] ? "true" : "false", title: o[2], text: o[1] + (RELS && dcnt[o[0]] ? " · " + dcnt[o[0]] : ""), onclick: function () { dropF = o[0]; redraw(); } });
+    out.append(el("div", { "class": "chips" }, DROPF.concat([["mansion", MANSION_LABEL, "артисты Mansion Music: подписанные и те, кого подписываем"]]).map(function (o) {
+      var n = o[0] === "mansion" ? dcnt.mansion : RELS && dcnt[o[0]];
+      return el("button", { "class": "chip", type: "button", "aria-pressed": dropF === o[0] ? "true" : "false", title: o[2], text: o[1] + (n ? " · " + n : ""), onclick: function () { dropF = o[0]; redraw(); } });
     })));
-    if (dropF !== "all" && !RELS) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю релизы из таблицы…" })));
-    { out.append(newArtistBtn("roster")); if (naf.open === "roster") out.append(newArtistForm("roster")); }
+    if (dropF !== "all" && dropF !== "mansion" && !RELS) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю релизы из таблицы…" })));
+    var nw = dropF === "mansion" ? "mansion" : "roster";
+    { out.append(newArtistBtn(nw)); if (naf.open === nw) out.append(newArtistForm(nw)); }
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
     else if (metState === "loading" && !Object.keys(MET).length) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю цифры из Яндекса…" })));
     else if (metState === "fail") out.append(metFailBanner());
     else if (mine.length && !mine.some(function (a) { return MET[a.name] && MET[a.name].length; })) out.append(el("div", { "class": "banner demo" }, el("div", { text: "В Metrics пока нет цифр по этим артистам. Нужен запуск ym_sync.py." })));
-    if (!mine.length) { out.append(el("div", { "class": "empty", text: dropF !== "all" ? (RELS ? "Под этот фильтр никто не попал." : "Подгружаю релизы…") : scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); view.replaceChildren(out); return; }
+    if (!mine.length) { out.append(el("div", { "class": "empty", text: dropF === "mansion" ? "Тут будут ребята из Mansion Music: у кого в таблице лейбл Mansion." : dropF !== "all" ? (RELS ? "Под этот фильтр никто не попал." : "Подгружаю релизы…") : scope === "my" ? "Тут будут твои артисты. Открой «Весь ростер», выбери артиста и нажми «Взять себе»." : "Подписанных пока нет." })); view.replaceChildren(out); return; }
     var box = el("div", { "class": "rgrid" });
     mine.forEach(function (a) {
       var tile = el("button", { "class": "tile", type: "button", "aria-label": a.name, onclick: function () { openArtist(a); } });
@@ -1558,11 +1567,12 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       var ls;
       if (!live) { var s = demoSeries(a.name, 60); ls = kfmt(s[s.length - 1]) + " слуш."; }
       else { var pts = MET[a.name]; ls = pts && pts.length ? kfmt(pts[pts.length - 1].l) + " слуш." : metState === "loading" ? "…" : metState === "fail" ? "—" : "нет данных"; }
-      if (dropF !== "all" && RELS) { var di = dropInfo(a); ls += di.away ? " · ушёл на " + di.away : di.n6 ? " · " + di.n6 + " за полгода" : di.last != null ? " · релиз " + days(di.last) + " назад" : ""; }
+      if (dropF !== "all" && dropF !== "mansion" && RELS) { var di = dropInfo(a); ls += di.away ? " · ушёл на " + di.away : di.n6 ? " · " + di.n6 + " за полгода" : di.last != null ? " · релиз " + days(di.last) + " назад" : ""; }
+      if (a.status !== "Подписан") ls = a.status + " · " + ls;   // в Mansion бывают и те, кого ещё подписываем
       tile.append(el("span", { "class": "cap" }, el("span", { "class": "nm", text: a.name }), el("span", { "class": "ls", text: ls })));
       box.append(tile);
     });
-    out.append(section(scope === "my" ? "Мои артисты" : "Весь ростер", mine.length, box));
+    out.append(section(dropF === "mansion" ? MANSION_LABEL : scope === "my" ? "Мои артисты" : "Весь ростер", mine.length, box));
     view.replaceChildren(out);
   }
   // admin: доступы и дайджест, отдельной страницей по кнопке «Команда» в шапке
@@ -2219,10 +2229,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var naf = { open: "", name: "", resp: "", status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
   function newArtistBtn(where) {   // where: "funnel" | "roster"
     var on = naf.open === where;
-    return el("div", { "class": "actions", style: "margin-top:0" }, el("button", { "class": "btn primary", type: "button", text: on ? "Закрыть форму" : where === "roster" ? "+ Добавить в ростер" : "+ Добавить в воронку", onclick: function () { naf.open = on ? "" : where; route(); } }));
+    return el("div", { "class": "actions", style: "margin-top:0" }, el("button", { "class": "btn primary", type: "button", text: on ? "Закрыть форму" : where === "mansion" ? "+ Добавить в Mansion" : where === "roster" ? "+ Добавить в ростер" : "+ Добавить в воронку", onclick: function () { naf.open = on ? "" : where; route(); } }));
   }
   function newArtistForm(where) {
-    var roster = where === "roster", box = el("div", { "class": "tform" });
+    var mansion = where === "mansion", roster = where === "roster" || mansion, box = el("div", { "class": "tform" });
     if (!naf.resp) naf.resp = ME.name;
     function field(k, ph) {
       var i = el("input", { "class": "search", type: "text", placeholder: ph, value: naf[k], autocomplete: "off" });
@@ -2249,8 +2259,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       if (dm && !tgUrl(dm)) { toast("Личный ТГ: только латиница, цифры и _, от 5 символов", true); return; }
       if (tg && !tgUrl(tg)) { toast("ТГ-канал: только латиница, цифры и _, от 5 символов", true); return; }
       var status = roster ? "Подписан" : naf.status;
-      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(),
-        first: status === "Не написал" ? "" : fmtFull(TODAY), log: fmtShort(TODAY) + ": добавлен сразу " + (roster ? "в ростер" : "в воронку") + " со статусом " + status + " (" + ME.name + ")" };
+      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(), label: mansion ? MANSION_LABEL : "",
+        first: status === "Не написал" ? "" : fmtFull(TODAY), log: fmtShort(TODAY) + ": добавлен сразу " + (mansion ? "в " + MANSION_LABEL : roster ? "в ростер" : "в воронку") + " со статусом " + status + " (" + ME.name + ")" };
       var inS = rowsS.filter(function (c) { return key(c.name) === key(nm); })[0];
       toast("Добавляю…");
       function done() {
@@ -2258,7 +2268,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
         rowsA.push(fresh); if (inS) inS.decision = "Пишем";
         naf = { open: "", name: "", resp: naf.resp, status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
         burst(); updateCounts();
-        toast(live ? "Добавил " + (roster ? "в ростер" : "в воронку") : "Пример: в таблицу не пишу"); route();
+        toast(live ? "Добавил " + (mansion ? "в Mansion" : roster ? "в ростер" : "в воронку") : "Пример: в таблицу не пишу"); route();
       }
       if (!live) { done(); return; }
       appendArtist(rec).then(function () {
@@ -2271,7 +2281,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       el("p", { "class": "fhint", text: roster ? "Слушатели, лайки и релизы подтянутся по ссылке при следующей синхронизации с Яндексом." : "Если артист уже есть в Поиске, ему поставится решение «Пишем»." }),
       field("dm", "Личный ТГ (для ЛС): @ник"),
       el("div", { "class": "line" }, field("ig", "Инст"), field("tt", "ТТ"), field("tg", "ТГ-канал")),
-      el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: roster ? "Добавить в ростер" : "Добавить в воронку", onclick: submit }),
+      el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: mansion ? "Добавить в Mansion" : roster ? "Добавить в ростер" : "Добавить в воронку", onclick: submit }),
         el("button", { "class": "btn", type: "button", text: "Отмена", onclick: function () { naf.open = ""; route(); } })));
     return box;
   }
