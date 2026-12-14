@@ -1355,13 +1355,15 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var dropF = "all";
   var DROPF = [["all", "Все", ""], ["often", "Дропают часто", "3+ релиза за последние полгода"], ["rare", "Редко", "1–2 релиза за полгода"], ["gone", "Перестали", "последний релиз вышел на другом лейбле или полгода ничего не было"]];
   var OUR_LABEL = /big\s*bro|^(nightmortan|para\$ite)$/i;   // наши лейблы в Яндекс Музыке: «Big Bro Rec», а также «nightmortan» (deathmarried) и «para$ite»: наш копирайт под другим именем
+  // подписаны на нас, но свежие релизы ещё вышли на старом лейбле: для них лейбл не проверяем
+  var STILL_OURS = ["ig imma"];   // IG IMMA: последний трек отдал старому лейблу, дальше с нами
   // считаем только релизы у нас (если лейбл релиза известен); последний релиз на чужом лейбле = ушёл дропаться к другим
   function dropInfo(a) {
     var rs = (RELS && RELS[key(a.name)] || []).filter(function (r) { return r.d && dd(TODAY, r.d) >= 0; })   // пресейвы и будущие не считаем
       .sort(function (x, y) { return y.d - x.d; });
     if (!rs.length) return { n6: 0, last: null, cls: "none" };
-    var ours = function (r) { return !r.lb || OUR_LABEL.test(r.lb); };
-    var top = rs[0], away = top.lb && !OUR_LABEL.test(top.lb) ? top.lb : "";
+    var any = STILL_OURS.indexOf(key(a.name)) >= 0, ours = function (r) { return any || !r.lb || OUR_LABEL.test(r.lb); };
+    var top = rs[0], away = !ours(top) ? top.lb : "";
     var n6 = rs.filter(function (r) { return ours(r) && dd(TODAY, r.d) <= 182; }).length;
     return { n6: n6, last: dd(TODAY, top.d), away: away, cls: away ? "gone" : n6 >= 3 ? "often" : n6 >= 1 ? "rare" : "gone" };
   }
