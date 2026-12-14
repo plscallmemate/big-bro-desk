@@ -1915,7 +1915,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     } });
     if (!ro && !sg) out.append(el("div", { "class": "text" }, el("h4", { text: "Запись в лог касаний" }), note, add,
       el("p", { "class": "hint", text: live ? "Запись уходит в таблицу с сегодняшней датой, последний контакт станет «сегодня»." : "Это пример, в таблицу ничего не пишется." })));
-    if (!ro) out.append(editBox(TAB_A, a, EDIT_LINKS));
+    if (!ro) out.append(editBox(TAB_A, a, EDIT_LINKS.concat([["label", "Текущий лейбл", "например Mansion Music"]])));
     if (!ro) out.append(removeBlock(a));
     view.replaceChildren(out);
     window.scrollTo(0, 0);
@@ -2373,8 +2373,9 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       if (badTg) { toast("Такого ника в Телеграме не бывает: только латиница, цифры и _, от 5 символов", true); inputs[badTg.k].focus(); return; }
       btn.disabled = true; save(tab, obj, ups, "Сохранено: " + ups.length + " " + plural(ups.length, "поле", "поля", "полей"));
     } });
-    return el("details", { "class": "panel edit" }, el("summary", { text: "✏️ Изменить ссылки" }), grid,
-      el("div", { "class": "row" }, btn), el("p", { "class": "hint", text: "Пустое поле убирает ссылку. Новую ссылку на Яндекс Музыку синк подхватит при следующем запуске." }));
+    var hasLb = fields.some(function (f) { return f[0] === "label"; });
+    return el("details", { "class": "panel edit" }, el("summary", { text: hasLb ? "✏️ Изменить ссылки и лейбл" : "✏️ Изменить ссылки" }), grid,
+      el("div", { "class": "row" }, btn), el("p", { "class": "hint", text: "Пустое поле убирает ссылку. Новую ссылку на Яндекс Музыку синк подхватит при следующем запуске." + (hasLb ? " Лейбл с Mansion переносит артиста в фильтр Mansion Music." : "") }));
   }
 
   function renderFind(i) {
