@@ -62,7 +62,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 /* верхний отступ: вырез экрана, а в полноэкранном режиме Telegram ещё и его кнопки «Закрыть» и «⋯» поверх аппа */
-:root { --sbot: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); --stop: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))); }
+:root { --sbot: env(safe-area-inset-bottom, 0px); --stop: env(safe-area-inset-top, 0px); }
+/* отступы Telegram берём только в полноэкранном режиме на телефоне: десктопный Telegram тоже их выставляет, и шапка там ломалась */
+:root.tgfs { --sbot: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); --stop: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))); }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--stop); z-index: 10; background: var(--bg); }
 body::after {
   content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .05;
@@ -854,7 +856,11 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   try { if (TG) { TG.ready(); TG.expand(); if (TG.disableVerticalSwipes) TG.disableVerticalSwipes(); } } catch (e) {}
   // телефон: апп на весь экран, без шторки сверху, за которую его сворачивают; закрыть можно кнопкой Telegram
   try {
-    if (TG && TG.requestFullscreen && /^(ios|android)$/.test(TG.platform || "") && (!TG.isVersionAtLeast || TG.isVersionAtLeast("8.0")) && !TG.isFullscreen) TG.requestFullscreen();
+    var MOBTG = TG && /^(ios|android)$/.test(TG.platform || "");
+    var fsMark = function () { document.documentElement.classList.toggle("tgfs", !!(MOBTG && TG.isFullscreen)); };
+    if (MOBTG && TG.onEvent) TG.onEvent("fullscreenChanged", fsMark);
+    if (MOBTG && TG.requestFullscreen && (!TG.isVersionAtLeast || TG.isVersionAtLeast("8.0")) && !TG.isFullscreen) TG.requestFullscreen();
+    fsMark();
   } catch (e) {}
   var API = { callTool: function (server, tool, input) {
     var body = JSON.stringify(INVITE ? { initData: TG_INIT, tool: tool, input: input, invite: INVITE } : { initData: TG_INIT, tool: tool, input: input });
