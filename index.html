@@ -2466,6 +2466,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     document.getElementById("teamBtn").hidden = !(IS_WEB && ME.admin && mcpH);
     if (!loaded) { skeleton(); return; }
     var y = window.scrollY, isCard = !!(ma || mf || mr), split = isCard && DESK.matches;
+    if (prevRoute && !prevRoute.card) listY[prevRoute.tab] = y;   // уходим со списка: запомнить, докуда долистали
+    prevRoute = { tab: tab, card: isCard };
     panes.classList.toggle("split", split);
     if (split) drawSide(); else sideEl.replaceChildren();
     if (mr) renderReleases(+mr[1]);
@@ -2473,8 +2475,9 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     else if (mf) renderFind(+mf[1]);
     else renderTab(tab);
     animateView(isCard, h);
-    if (!ma && !mf && !mr) window.scrollTo(0, y);
+    if (!isCard) window.scrollTo(0, listY[tab] || 0);   // назад из карточки: туда же, где был в списке
   }
+  var listY = {}, prevRoute = null;
   document.querySelectorAll("nav.bar button").forEach(function (b) { b.addEventListener("click", function () { b.blur(); location.hash = b.getAttribute("data-tab"); }); });
   // ---------- без зума и со свайпом назад ----------
   ["gesturestart", "gesturechange"].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false }); });   // щипок на iPhone
@@ -2544,7 +2547,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     }, { passive: true });
     document.addEventListener("touchcancel", function () { if (on) { on = false; reset(); } }, { passive: true });
   })();
-  window.addEventListener("hashchange", function () { route(); if (!/^(artist|find)-/.test(location.hash.slice(1))) window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", function () { route(); });
   document.getElementById("refresh").addEventListener("click", load);
   document.getElementById("teamBtn").addEventListener("click", function () { location.hash = "team"; });
   // свайп вправо от левого края = «← К списку» (как на iOS). Работает, только если на экране есть кнопка «назад».
