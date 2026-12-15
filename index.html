@@ -1462,8 +1462,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var DROPF = [["all", "Все", ""], ["often", "Дропают часто", "3+ релиза за последние полгода"], ["rare", "Редко", "1–2 релиза за полгода"], ["gone", "Перестали", "последний релиз вышел на другом лейбле или полгода ничего не было"]];
   var OUR_LABEL = /big\s*bro|^(nightmortan|para\$ite)$/i;   // наши лейблы в Яндекс Музыке: «Big Bro Rec», а также «nightmortan» (deathmarried) и «para$ite»: наш копирайт под другим именем
   // подписаны на нас, но свежие релизы ещё вышли на старом лейбле: для них лейбл не проверяем
-  var STILL_OURS = ["ig imma"];
-  var JUST_SIGNED = ["pushitale"];   // только подписали: прошлые релизы на других лейблах не значат, что «перестали»   // IG IMMA: последний трек отдал старому лейблу, дальше с нами
+  var STILL_OURS = ["yg imma"];   // YG IMMA: последний трек отдал старому лейблу, дальше с нами
+  var JUST_SIGNED = ["pushitale"];   // только подписали: прошлые релизы на других лейблах не значат, что «перестали»
   // Mansion Music: подписываем ребят оттуда, в ростере у них свой фильтр; кто туда попадает, решает колонка «Текущий лейбл»
   var MANSION = /mansion/i, MANSION_LABEL = "Mansion Music";
   function isMansion(a) { return MANSION.test(a.label || ""); }
