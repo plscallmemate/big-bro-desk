@@ -2004,7 +2004,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     st.addEventListener("change", function () {
       var was = a.status || "—";
       var untag = st.value === "Подписан" && a.tag;   // подписали: тег из воронки больше не нужен, старый остаётся в логе
-      var ups = [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + (untag ? ", тег «" + a.tag + "» снят" : "") + " (" + ME.name + ")" }];
+      var ups = [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + " (" + ME.name + ")" + (untag ? "\n" + fmtShort(TODAY) + ": тег «" + a.tag + "» снят" : "") }];
       if (untag) ups.push({ k: "tag", v: "" });
       save(TAB_A, a, ups);
     });
@@ -2037,7 +2037,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       save(TAB_A, a, ups, m ? "Записал: " + (a.status === "Встреча" ? "встреча " : "созвон ") + m[3] + "." + m[2] + " в " + m[4] : "Дату убрал");
     });
     if (ro) { st.disabled = true; tg.disabled = true; nx.disabled = true; mt.disabled = true; quick.hidden = true; }
-    // «Последний контакт» + отдельная кнопка: отметить, что сегодня писал (напоминалку не трогает)
+    // «Последний контакт» + отдельная кнопка: отметить, что сегодня писал (напоминалка на сегодня или просроченная снимается, будущая остаётся)
     var lastBox = el("div", null, el("span", { "class": "v", text: a.last || "—" }));
     if (!ro && !sg && a.status !== "Отказ" && !(pd(a.last) && dd(TODAY, pd(a.last)) === 0))
       lastBox.append(el("button", { "class": "chip qd", type: "button", text: "✓ Писал сегодня", onclick: function () { touch(a); } }));
@@ -2165,8 +2165,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var ups = [{ k: "last", v: fmtFull(TODAY) }, { k: "log", add: fmtShort(TODAY) + ": написал" + (nw ? "\n" + fmtShort(TODAY) + ": статус Не написал → Написал (" + ME.name + ")" : "") }];
     if (!a.first) ups.push({ k: "first", v: fmtFull(TODAY) });
     if (nw) ups.push({ k: "status", v: "Написал" });
+    var nd = pd(a.next), due = !plus && nd && dd(nd, TODAY) <= 0;   // напоминали написать, и написали: дело сделано
     if (plus) ups.push({ k: "next", v: fmtFull(addDays(TODAY, plus)) });
-    save(TAB_A, a, ups, "Записал: писал сегодня" + (a.status === "Не написал" ? ", статус «Написал»" : "") + (plus ? ", напомню " + fmtShort(addDays(TODAY, plus)) : ""));
+    else if (due) ups.push({ k: "next", v: "" });
+    save(TAB_A, a, ups, "Записал: писал сегодня" + (a.status === "Не написал" ? ", статус «Написал»" : "") + (plus ? ", напомню " + fmtShort(addDays(TODAY, plus)) : due ? ", напоминалку снял" : ""));
   }
   function addLog(a, text, btn) {
     btn.disabled = true;
