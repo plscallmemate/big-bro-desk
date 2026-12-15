@@ -463,7 +463,16 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var TODAY = (function () { var d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
   var STATUSES = ["Не написал", "Написал", "Был диалог", "Созвон", "Был созвон", "Встреча", "Была встреча", "Подписан", "Отказ"];
   var HELD = { "Был созвон": 1, "Была встреча": 1, "Был диалог": 1 };
-  var TAGS = ["молчит", "всё устраивает", "не интересно", "экс / долг", "своя команда", "с лейблом", "дорого", "ушёл к другим", "держим связь", "в переговорах"];
+  // тег = что сейчас с артистом и что делать дальше; подходит несколько: ставим верхний. Тот же список в таблице: «Списки», колонка «Тег»
+  var TAG_HINT = {
+    "молчит": "Не отвечает. Написать ещё раз или через другой контакт",
+    "в переговорах": "Обсуждаем условия или встречу. Дожимать",
+    "держим связь": "Открыт, но пока рано. Иногда напоминать о себе",
+    "на контракте": "Занят: экс или долг по трекам. Вернуться, когда освободится",
+    "всё устраивает": "Есть лейбл или команда, менять не хочет. Проверить через несколько месяцев",
+    "не сошлись": "Поговорили, но дорого или не подошли друг другу. Не трогаем"
+  };
+  var TAGS = Object.keys(TAG_HINT);
   var DECISIONS = ["Смотрю", "Пишем", "Не берём"];
   var STKEY = { "Написал": "write", "Был диалог": "dialog", "Созвон": "call", "Был созвон": "call", "Встреча": "meet", "Была встреча": "meet", "Подписан": "signed", "Не написал": "none", "Отказ": "none" };
   var STRANK = { "Встреча": 0, "Созвон": 1, "Была встреча": 2, "Был созвон": 3, "Был диалог": 4, "Написал": 5, "Не написал": 6, "Подписан": 7, "Отказ": 8 };
@@ -476,7 +485,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   // sample data, used only when the sheet cannot be read
   var SAMPLE_A = [
     { name: "NICK DAYZI", resp: "Саша", status: "Встреча", first: "18.11.2026", next: "23.11.2026", who: "Артист", tg: "@NickDayzi", chan: "ТГ", label: "Студия СОЮЗ", comment: "Ждём встречи на следующей неделе" },
-    { name: "boneyblaze", resp: "Саша", status: "Был диалог", first: "26.10.2026", who: "Артист", tg: "@boneyblaze", chan: "ТГ", extra: "Вася - @boneyblaze", label: "Legacy Music", tag: "экс / долг", debt: "6", last: "27.10.2026", comment: "Отдаёт долг 6 треков на Legacy" },
+    { name: "boneyblaze", resp: "Саша", status: "Был диалог", first: "26.10.2026", who: "Артист", tg: "@boneyblaze", chan: "ТГ", extra: "Вася - @boneyblaze", label: "Legacy Music", tag: "на контракте", debt: "6", last: "27.10.2026", comment: "Отдаёт долг 6 треков на Legacy" },
     { name: "skibaxter", resp: "Саша", status: "Подписан", first: "09.07.2026", who: "Артист", tg: "@skibaxtter", ig: "https://www.instagram.com/skibaxterrr/", chan: "Инст", label: "MDMB / A+", last: "15.11.2026", comment: "Дропает альбом" },
     { name: "kartman", resp: "Саша", status: "Написал", first: "05.11.2026", who: "Артист", ig: "https://www.instagram.com/tgk_kartman/", chan: "Инст", tag: "молчит" }
   ];
@@ -1999,7 +2008,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var tg = el("select", { id: "f-tag" }); tg.append(el("option", { value: "", text: "—" }));
     var tags = TAGS.slice(); if (a.tag && tags.indexOf(a.tag) < 0) tags.unshift(a.tag);
     tags.forEach(function (t) { tg.append(el("option", { value: t, text: t, selected: t === a.tag })); });
-    tg.addEventListener("change", function () { save(TAB_A, a, [{ k: "tag", v: tg.value }]); });
+    var tgHint = el("span", { "class": "fhint" });
+    function tagHint() { tgHint.textContent = TAG_HINT[tg.value] || ""; tgHint.hidden = !tgHint.textContent; }
+    tagHint();
+    tg.addEventListener("change", function () { tagHint(); save(TAB_A, a, [{ k: "tag", v: tg.value }]); });
     // одна дата на экране: при «Созвон»/«Встреча» только когда созвон/встреча, иначе только «Напомнить написать»
     var meetMode = a.status === "Созвон" || a.status === "Встреча";
     var nd = pd(a.next), nx = el("input", { id: "f-next", type: "date", value: nd ? toIso(nd) : "" });
@@ -2029,7 +2041,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     var remindFact = fact(meetMode ? "Напомнить связаться" : "Напомнить написать", el("div", null, nx, quick,
       el("span", { "class": "fhint", text: meetMode ? "Например, за день-два: уточнить, в силе ли " + (a.status === "Встреча" ? "встреча" : "созвон") : "В этот день артист появится в «Задачах»" })), true);
     if (!sg) out.append(el("div", { "class": "facts" },
-      fact("Статус", st), fact("Тег", tg),
+      fact("Статус", st), fact("Тег", el("div", null, tg, tgHint)),
       meetMode ? fact(a.status === "Встреча" ? "Когда встреча" : "Когда созвон", mt, true) : null,
       remindFact,
       fact("Первое касание", el("span", { "class": "v", text: a.first || "—" })), fact("Последний контакт", lastBox),
