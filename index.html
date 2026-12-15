@@ -2003,7 +2003,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (STATUSES.indexOf(a.status) < 0 && a.status) st.prepend(el("option", { value: a.status, text: a.status, selected: true }));
     st.addEventListener("change", function () {
       var was = a.status || "—";
-      save(TAB_A, a, [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + " (" + ME.name + ")" }]);
+      var untag = st.value === "Подписан" && a.tag;   // подписали: тег из воронки больше не нужен, старый остаётся в логе
+      var ups = [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + (untag ? ", тег «" + a.tag + "» снят" : "") + " (" + ME.name + ")" }];
+      if (untag) ups.push({ k: "tag", v: "" });
+      save(TAB_A, a, ups);
     });
     var tg = el("select", { id: "f-tag" }); tg.append(el("option", { value: "", text: "—" }));
     var tags = TAGS.slice(); if (a.tag && tags.indexOf(a.tag) < 0) tags.unshift(a.tag);
