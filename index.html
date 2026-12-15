@@ -1718,8 +1718,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       out.append(pan);
     }
     if (dropF !== "all" && !RELS) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю релизы из таблицы…" })));
-    var nw = isMans ? "mansion" : "roster";
-    { out.append(newArtistBtn(nw)); if (naf.open === nw) out.append(newArtistForm(nw)); }
+    out.append(newArtistBtn("roster")); if (naf.open === "roster") out.append(newArtistForm("roster"));
     if (!live) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Это пример: цифры слушателей придуманы, чтобы показать дизайн." })));
     else if (metState === "loading" && !Object.keys(MET).length) out.append(el("div", { "class": "banner demo" }, el("div", { text: "Подгружаю цифры из Яндекса…" })));
     else if (metState === "fail") out.append(metFailBanner());
@@ -2433,10 +2432,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var naf = { open: "", name: "", resp: "", status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
   function newArtistBtn(where) {   // where: "funnel" | "roster"
     var on = naf.open === where;
-    return el("div", { "class": "actions", style: "margin-top:0" }, el("button", { "class": "btn primary", type: "button", text: on ? "Закрыть форму" : where === "mansion" ? "+ Добавить в Mansion" : where === "roster" ? "+ Добавить в ростер" : "+ Добавить в воронку", onclick: function () { naf.open = on ? "" : where; route(); } }));
+    return el("div", { "class": "actions", style: "margin-top:0" }, el("button", { "class": "btn primary", type: "button", text: on ? "Закрыть форму" : where === "roster" ? "+ Добавить в ростер" : "+ Добавить в воронку", onclick: function () { naf.open = on ? "" : where; route(); } }));
   }
   function newArtistForm(where) {
-    var mansion = where === "mansion", roster = where === "roster" || mansion, box = el("div", { "class": "tform" });
+    var roster = where === "roster", box = el("div", { "class": "tform" });
     if (!naf.resp) naf.resp = ME.name;
     function field(k, ph) {
       var i = el("input", { "class": "search", type: "text", placeholder: ph, value: naf[k], autocomplete: "off" });
@@ -2463,8 +2462,8 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       if (dm && !tgUrl(dm)) { toast("Личный ТГ: только латиница, цифры и _, от 5 символов", true); return; }
       if (tg && !tgUrl(tg)) { toast("ТГ-канал: только латиница, цифры и _, от 5 символов", true); return; }
       var status = roster ? "Подписан" : naf.status;
-      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(), label: mansion ? MANSION_LABEL : "",
-        first: status === "Не написал" ? "" : fmtFull(TODAY), log: fmtShort(TODAY) + ": добавлен сразу " + (mansion ? "в " + MANSION_LABEL : roster ? "в ростер" : "в воронку") + " со статусом " + status + " (" + ME.name + ")" };
+      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(), label: "",
+        first: status === "Не написал" ? "" : fmtFull(TODAY), log: fmtShort(TODAY) + ": добавлен сразу " + (roster ? "в ростер" : "в воронку") + " со статусом " + status + " (" + ME.name + ")" };
       var inS = rowsS.filter(function (c) { return key(c.name) === key(nm); })[0];
       toast("Добавляю…");
       function done() {
@@ -2472,7 +2471,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
         rowsA.push(fresh); if (inS) inS.decision = "Пишем";
         naf = { open: "", name: "", resp: naf.resp, status: "Не написал", dm: "", tg: "", ig: "", tt: "", ym: "" };
         burst(); updateCounts();
-        toast(live ? "Добавил " + (mansion ? "в Mansion" : roster ? "в ростер" : "в воронку") : "Пример: в таблицу не пишу"); route();
+        toast(live ? "Добавил " + (roster ? "в ростер" : "в воронку") : "Пример: в таблицу не пишу"); route();
       }
       if (!live) { done(); return; }
       appendArtist(rec).then(function () {
@@ -2485,7 +2484,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       el("p", { "class": "fhint", text: roster ? "Слушатели, лайки и релизы подтянутся по ссылке при следующей синхронизации с Яндексом." : "Если артист уже есть в Поиске, ему поставится решение «Пишем»." }),
       field("dm", "Личный ТГ (для ЛС): @ник"),
       el("div", { "class": "line" }, field("ig", "Инст"), field("tt", "ТТ"), field("tg", "ТГ-канал")),
-      el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: mansion ? "Добавить в Mansion" : roster ? "Добавить в ростер" : "Добавить в воронку", onclick: submit }),
+      el("div", { "class": "line" }, el("button", { "class": "btn primary", type: "button", text: roster ? "Добавить в ростер" : "Добавить в воронку", onclick: submit }),
         el("button", { "class": "btn", type: "button", text: "Отмена", onclick: function () { naf.open = ""; route(); } })));
     return box;
   }
