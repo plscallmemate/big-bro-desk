@@ -1471,6 +1471,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   var DROPF = [["all", "Все", ""], ["often", "Дропают часто", "3+ релиза за последние полгода"], ["rare", "Редко", "1–2 релиза за полгода"], ["gone", "Перестали", "последний релиз вышел на другом лейбле или полгода ничего не было"]];
   var OUR_LABEL = /big\s*bro|^(nightmortan|para\$ite)$/i;   // наши лейблы в Яндекс Музыке: «Big Bro Rec», а также «nightmortan» (deathmarried) и «para$ite»: наш копирайт под другим именем
   // подписаны на нас, но свежие релизы ещё вышли на старом лейбле: для них лейбл не проверяем
+  var HOME_LABEL = "Big Bro Rec";   // ставится в «Текущий лейбл» при подписании
   var STILL_OURS = ["yg imma"];   // YG IMMA: последний трек отдал старому лейблу, дальше с нами
   var JUST_SIGNED = ["pushitale"];   // только подписали: прошлые релизы на других лейблах не значат, что «перестали»
   // Mansion Music: подписываем ребят оттуда, в ростере у них свой фильтр; кто туда попадает, решает колонка «Текущий лейбл»
@@ -2004,8 +2005,10 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     st.addEventListener("change", function () {
       var was = a.status || "—";
       var untag = st.value === "Подписан" && a.tag;   // подписали: тег из воронки больше не нужен, старый остаётся в логе
-      var ups = [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + " (" + ME.name + ")" + (untag ? "\n" + fmtShort(TODAY) + ": тег «" + a.tag + "» снят" : "") }];
+      var relabel = st.value === "Подписан" && !isMansion(a) && a.label !== HOME_LABEL;   // подписали: теперь на нашем лейбле; Mansion не трогаем, у них свой фильтр
+      var ups = [{ k: "status", v: st.value }, { k: "log", add: fmtShort(TODAY) + ": статус " + was + " → " + st.value + " (" + ME.name + ")" + (untag ? "\n" + fmtShort(TODAY) + ": тег «" + a.tag + "» снят" : "") + (relabel && a.label ? "\n" + fmtShort(TODAY) + ": лейбл «" + a.label + "» → «" + HOME_LABEL + "»" : "") }];
       if (untag) ups.push({ k: "tag", v: "" });
+      if (relabel) ups.push({ k: "label", v: HOME_LABEL });
       save(TAB_A, a, ups);
     });
     var tg = el("select", { id: "f-tag" }); tg.append(el("option", { value: "", text: "—" }));
@@ -2479,7 +2482,7 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
       if (dm && !tgUrl(dm)) { toast("Личный ТГ: только латиница, цифры и _, от 5 символов", true); return; }
       if (tg && !tgUrl(tg)) { toast("ТГ-канал: только латиница, цифры и _, от 5 символов", true); return; }
       var status = roster ? "Подписан" : naf.status;
-      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(), label: "",
+      var rec = { name: nm, resp: naf.resp || ME.name, status: status, dm: dm, tg: tg, ig: normLink("ig", naf.ig.trim()), tt: normLink("tt", naf.tt.trim()), ym: naf.ym.trim(), label: roster ? HOME_LABEL : "",
         first: status === "Не написал" ? "" : fmtFull(TODAY), log: fmtShort(TODAY) + ": добавлен сразу " + (roster ? "в ростер" : "в воронку") + " со статусом " + status + " (" + ME.name + ")" };
       var inS = rowsS.filter(function (c) { return key(c.name) === key(nm); })[0];
       toast("Добавляю…");
