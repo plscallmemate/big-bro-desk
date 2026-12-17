@@ -80,6 +80,7 @@ button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent-t); outline-offset: 2px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes back { from { opacity: .4; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
 @keyframes slide { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
@@ -92,6 +93,7 @@ button:disabled { opacity: .55; cursor: default; }
 @keyframes toastin { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 #view.in-tab { animation: rise .38s cubic-bezier(.2, .8, .2, 1) both; }
 #view.in-card { animation: slide .4s cubic-bezier(.2, .8, .2, 1) both; }
+#view.in-back { animation: back .26s cubic-bezier(.2, .8, .2, 1) both; }
 #view.in-tab .item, #view.in-card .item { animation: rise .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 32ms); }
 
 header.top {
@@ -818,11 +820,12 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   }
   var renderedKey = null, busyToast = false;
   function updateBusy() { document.body.classList.toggle("busy", !loaded || busyToast); }
-  function animateView(isCard, hashKey) {
+  function animateView(isCard, hashKey, back) {
     view.querySelectorAll(".list .item, .list .task").forEach(function (n, i) { n.style.setProperty("--i", Math.min(i, 14)); });
-    view.classList.remove("in-tab", "in-card");
+    view.classList.remove("in-tab", "in-card", "in-back");
     if (hashKey === renderedKey) return;
-    renderedKey = hashKey; void view.offsetWidth; view.classList.add(isCard ? "in-card" : "in-tab");
+    // назад: страница просто выезжает слева, без каскада карточек (иначе после свайпа всё «собирается» заново)
+    renderedKey = hashKey; void view.offsetWidth; view.classList.add(back ? "in-back" : isCard ? "in-card" : "in-tab");
   }
 
   // ---------- notices, toast, errors ----------
@@ -2701,14 +2704,15 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     if (!loaded) { skeleton(); return; }
     var y = window.scrollY, isCard = !!(ma || mf || mr), split = isCard && DESK.matches;
     if (prevRoute && !prevRoute.card) listY[prevRoute.tab] = y;   // уходим со списка: запомнить, докуда долистали
-    prevRoute = { tab: tab, card: isCard };
+    var depth = mr ? 2 : isCard ? 1 : 0, back = !!prevRoute && depth < prevRoute.depth;   // релизы → карточка → список
+    prevRoute = { tab: tab, card: isCard, depth: depth };
     panes.classList.toggle("split", split);
     if (split) drawSide(); else sideEl.replaceChildren();
     if (mr) renderReleases(+mr[1]);
     else if (ma) renderCard(+ma[1]);
     else if (mf) renderFind(+mf[1]);
     else renderTab(tab);
-    animateView(isCard, h);
+    animateView(isCard, h, back);
     if (!isCard) window.scrollTo(0, listY[tab] || 0);   // назад из карточки: туда же, где был в списке
   }
   var listY = {}, prevRoute = null;
@@ -2744,10 +2748,16 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
     }
     function leave(b) {   // уезжаем вправо, потом открываем предыдущую страницу
       dragging = false;
-      view.style.transition = "transform .18s ease-in, opacity .18s ease-in";
-      view.style.transform = "translateX(" + Math.round(window.innerWidth * 0.6) + "px)"; view.style.opacity = "0";
+      view.style.transition = "transform .2s cubic-bezier(.3, 0, .6, 1), opacity .2s linear";
+      view.style.transform = "translateX(" + window.innerWidth + "px)"; view.style.opacity = "0.3";
       if (hint) { hint.style.transition = "opacity .25s"; hint.style.opacity = "0"; hint.classList.remove("ready"); }
-      setTimeout(function () { clean(); b.click(); }, 170);
+      setTimeout(function () {
+        // смена страницы идёт через hashchange (асинхронно): до неё карточку держим спрятанной, иначе она на кадр прыгает обратно в центр
+        view.style.visibility = "hidden";
+        var done = false, show = function () { if (done) return; done = true; window.removeEventListener("hashchange", show); clean(); view.style.visibility = ""; };
+        window.addEventListener("hashchange", show); setTimeout(show, 500);
+        b.click();
+      }, 200);
     }
     document.addEventListener("touchstart", function (e) {
       on = e.touches.length === 1 && !!backBtn() && !hScroll(e.target);
@@ -2784,20 +2794,6 @@ nav.bar button[aria-current="page"] .n { background: var(--accent-ink); color: v
   window.addEventListener("hashchange", function () { route(); });
   document.getElementById("refresh").addEventListener("click", load);
   document.getElementById("teamBtn").addEventListener("click", function () { location.hash = "team"; });
-  // свайп вправо от левого края = «← К списку» (как на iOS). Работает, только если на экране есть кнопка «назад».
-  (function () {
-    var sx = 0, sy = 0, t0 = 0, on = false;
-    document.addEventListener("touchstart", function (e) {
-      var t = e.touches[0]; on = e.touches.length === 1 && t.clientX < 48 && !!document.querySelector(".back");
-      sx = t.clientX; sy = t.clientY; t0 = Date.now();
-    }, { passive: true });
-    document.addEventListener("touchend", function (e) {
-      if (!on) return; on = false;
-      var t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
-      if (dx > 70 && dy < dx * 0.6 && Date.now() - t0 < 700) { var b = document.querySelector(".back"); if (b) b.click(); }
-    }, { passive: true });
-    document.addEventListener("touchcancel", function () { on = false; }, { passive: true });
-  })();
   (function () { var hd = document.querySelector("header.top"); function chk() { hd.classList.toggle("stuck", window.scrollY > 4); } window.addEventListener("scroll", chk, { passive: true }); chk(); })();
   document.getElementById("datestr").textContent = longDate(TODAY);
   route();
